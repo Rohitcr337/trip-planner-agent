@@ -1,0 +1,426 @@
+{
+  "mode": "offline",
+  "no_retrieval": false,
+  "complete": true,
+  "stopped_at_daily_cap": false,
+  "summary": {
+    "trips": 18,
+    "first_draft_pass_rate": 0.8888888888888888,
+    "pass_after_revision_rate": 0.0,
+    "mean_revisions": 0.3333333333333333,
+    "unverified_stop_rate": 0.0,
+    "empty_days": 5,
+    "mean_seconds": 0.06939444444444445
+  },
+  "results": [
+    {
+      "id": "jaipur-01",
+      "destination": "Jaipur",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        1,
+        1
+      ],
+      "estimate_inr": 2000.0,
+      "budget_inr": 12000.0,
+      "seconds": 0.1014,
+      "real_model_calls": 0
+    },
+    {
+      "id": "jaipur-02",
+      "destination": "Jaipur",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        1,
+        1,
+        0
+      ],
+      "estimate_inr": 3300.0,
+      "budget_inr": 18000.0,
+      "seconds": 0.0465,
+      "real_model_calls": 0
+    },
+    {
+      "id": "jaipur-03",
+      "destination": "Jaipur",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        2
+      ],
+      "estimate_inr": 700.0,
+      "budget_inr": 5000.0,
+      "seconds": 0.0373,
+      "real_model_calls": 0
+    },
+    {
+      "id": "jaipur-04",
+      "destination": "Jaipur",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "estimate_inr": 4600.0,
+      "budget_inr": 25000.0,
+      "seconds": 0.0449,
+      "real_model_calls": 0
+    },
+    {
+      "id": "jaipur-05",
+      "destination": "Jaipur",
+      "checks": {
+        "budget": false,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": false,
+      "revisions": 3,
+      "unresolved": [
+        "Estimated total INR 2000.00 exceeds per-person trip budget INR 400.00 by INR 1600.00; breakdown: stops INR 100.00, transport and meals INR 1200.00, stay INR 700.00; three most expensive stops: Day 1, Amber Fort INR 50.00, Day 2, Jaigarh Fort INR 50.00."
+      ],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        1,
+        1
+      ],
+      "estimate_inr": 2000.0,
+      "budget_inr": 400.0,
+      "seconds": 0.099,
+      "real_model_calls": 0
+    },
+    {
+      "id": "jaipur-06",
+      "destination": "Jaipur",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        1,
+        0,
+        0
+      ],
+      "estimate_inr": 3250.0,
+      "budget_inr": 14000.0,
+      "seconds": 0.0381,
+      "real_model_calls": 0
+    },
+    {
+      "id": "chennai-01",
+      "destination": "Chennai",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        3
+      ],
+      "estimate_inr": 2770.0,
+      "budget_inr": 10000.0,
+      "seconds": 0.0568,
+      "real_model_calls": 0
+    },
+    {
+      "id": "chennai-02",
+      "destination": "Chennai",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        2,
+        3,
+        2
+      ],
+      "estimate_inr": 4180.0,
+      "budget_inr": 16000.0,
+      "seconds": 0.0572,
+      "real_model_calls": 0
+    },
+    {
+      "id": "chennai-03",
+      "destination": "Chennai",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3
+      ],
+      "estimate_inr": 985.0,
+      "budget_inr": 4500.0,
+      "seconds": 0.1136,
+      "real_model_calls": 0
+    },
+    {
+      "id": "chennai-04",
+      "destination": "Chennai",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        1,
+        2,
+        2,
+        2
+      ],
+      "estimate_inr": 5470.0,
+      "budget_inr": 24000.0,
+      "seconds": 0.0587,
+      "real_model_calls": 0
+    },
+    {
+      "id": "chennai-05",
+      "destination": "Chennai",
+      "checks": {
+        "budget": false,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": false,
+      "revisions": 3,
+      "unresolved": [
+        "Estimated total INR 2770.00 exceeds per-person trip budget INR 350.00 by INR 2420.00; breakdown: stops INR 990.00, transport and meals INR 980.00, stay INR 800.00; three most expensive stops: Day 1, Marina Beach INR 165.00, Day 1, Elliots Beach INR 165.00, Day 1, Mylapore Tank INR 165.00."
+      ],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        3
+      ],
+      "estimate_inr": 2770.0,
+      "budget_inr": 350.0,
+      "seconds": 0.1472,
+      "real_model_calls": 0
+    },
+    {
+      "id": "chennai-06",
+      "destination": "Chennai",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        2,
+        2,
+        2
+      ],
+      "estimate_inr": 4060.0,
+      "budget_inr": 13000.0,
+      "seconds": 0.0544,
+      "real_model_calls": 0
+    },
+    {
+      "id": "goa-01",
+      "destination": "Goa",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        3
+      ],
+      "estimate_inr": 3475.0,
+      "budget_inr": 15000.0,
+      "seconds": 0.0518,
+      "real_model_calls": 0
+    },
+    {
+      "id": "goa-02",
+      "destination": "Goa",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        4,
+        4
+      ],
+      "estimate_inr": 5300.0,
+      "budget_inr": 22000.0,
+      "seconds": 0.074,
+      "real_model_calls": 0
+    },
+    {
+      "id": "goa-03",
+      "destination": "Goa",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3
+      ],
+      "estimate_inr": 1150.0,
+      "budget_inr": 6500.0,
+      "seconds": 0.054,
+      "real_model_calls": 0
+    },
+    {
+      "id": "goa-04",
+      "destination": "Goa",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        4,
+        4,
+        4
+      ],
+      "estimate_inr": 7300.0,
+      "budget_inr": 30000.0,
+      "seconds": 0.0891,
+      "real_model_calls": 0
+    },
+    {
+      "id": "goa-05",
+      "destination": "Goa",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        3
+      ],
+      "estimate_inr": 3100.0,
+      "budget_inr": 8500.0,
+      "seconds": 0.0698,
+      "real_model_calls": 0
+    },
+    {
+      "id": "goa-06",
+      "destination": "Goa",
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true
+      },
+      "all_checks_passed": true,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "stops_per_day": [
+        3,
+        3,
+        3
+      ],
+      "estimate_inr": 5425.0,
+      "budget_inr": 18000.0,
+      "seconds": 0.0553,
+      "real_model_calls": 0
+    }
+  ]
+}

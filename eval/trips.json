@@ -1,0 +1,20 @@
+[
+  {"id":"jaipur-01","destination":"Jaipur","days":2,"budget":12000,"interests":["history","architecture"],"style":"relaxed","start_date_offset_days":2,"avoid":[]},
+  {"id":"jaipur-02","destination":"Jaipur","days":3,"budget":18000,"interests":["food","markets"],"style":"packed","start_date_offset_days":8,"avoid":[]},
+  {"id":"jaipur-03","destination":"Jaipur","days":1,"budget":5000,"interests":["culture","crafts"],"style":"relaxed","start_date_offset_days":30,"avoid":[]},
+  {"id":"jaipur-04","destination":"Jaipur","days":4,"budget":25000,"interests":["history","food"],"style":"packed","start_date_offset_days":null,"avoid":[]},
+  {"id":"jaipur-05","destination":"Jaipur","days":2,"budget":400,"interests":["history","culture"],"style":"relaxed","start_date_offset_days":5,"avoid":[]},
+  {"id":"jaipur-06","destination":"Jaipur","days":3,"budget":14000,"interests":["nature","photography"],"style":"relaxed","start_date_offset_days":22,"avoid":["Amber Fort"]},
+  {"id":"chennai-01","destination":"Chennai","days":2,"budget":10000,"interests":["history","architecture"],"style":"relaxed","start_date_offset_days":1,"avoid":[]},
+  {"id":"chennai-02","destination":"Chennai","days":3,"budget":16000,"interests":["food","markets"],"style":"packed","start_date_offset_days":10,"avoid":[]},
+  {"id":"chennai-03","destination":"Chennai","days":1,"budget":4500,"interests":["culture","music"],"style":"relaxed","start_date_offset_days":25,"avoid":[]},
+  {"id":"chennai-04","destination":"Chennai","days":4,"budget":24000,"interests":["history","food"],"style":"packed","start_date_offset_days":null,"avoid":[]},
+  {"id":"chennai-05","destination":"Chennai","days":2,"budget":350,"interests":["history","culture"],"style":"relaxed","start_date_offset_days":6,"avoid":[]},
+  {"id":"chennai-06","destination":"Chennai","days":3,"budget":13000,"interests":["beaches","photography"],"style":"relaxed","start_date_offset_days":18,"avoid":["Marina Beach"]},
+  {"id":"goa-01","destination":"Goa","days":2,"budget":15000,"interests":["beaches","history"],"style":"relaxed","start_date_offset_days":3,"avoid":[]},
+  {"id":"goa-02","destination":"Goa","days":3,"budget":22000,"interests":["food","markets"],"style":"packed","start_date_offset_days":12,"avoid":[]},
+  {"id":"goa-03","destination":"Goa","days":1,"budget":6500,"interests":["culture","crafts"],"style":"relaxed","start_date_offset_days":28,"avoid":[]},
+  {"id":"goa-04","destination":"Goa","days":4,"budget":30000,"interests":["history","food"],"style":"packed","start_date_offset_days":null,"avoid":[]},
+  {"id":"goa-05","destination":"Goa","days":2,"budget":8500,"interests":["history","culture"],"style":"relaxed","start_date_offset_days":4,"avoid":[]},
+  {"id":"goa-06","destination":"Goa","days":3,"budget":18000,"interests":["nature","beaches"],"style":"relaxed","start_date_offset_days":20,"avoid":["Fort Aguada"]}
+]
