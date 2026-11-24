@@ -13,11 +13,12 @@ import json
 import os
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi import Request
 from pydantic import BaseModel, ValidationError
-from starlette.responses import StreamingResponse
+from starlette.responses import FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.auth import Credentials, CurrentUser, current_user, login, logout, register
@@ -69,6 +70,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; "
+        "font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+        "frame-ancestors 'none'"
+    ),
+}
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers[name] = value
+    return response
 
 
 # ── Request / Response models ─────────────────────────────────────────────────
@@ -362,3 +384,32 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def _is_api_path(path: str) -> bool:
+    path = path.strip("/")
+    return (
+        path in {"health", "options", "plan", "auth", "trips"}
+        or path.startswith(("plan/", "auth/", "trips/"))
+    )
+
+
+@app.api_route("/{frontend_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+def serve_frontend(frontend_path: str):
+    """Serve built frontend assets and let the client router handle page paths."""
+    if _is_api_path(frontend_path):
+        raise HTTPException(status_code=404, detail="Not found")
+
+    root = FRONTEND_DIST.resolve()
+    candidate = (root / frontend_path).resolve() if frontend_path else root / "index.html"
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Not found") from exc
+
+    if candidate.is_file():
+        return FileResponse(candidate)
+    index = root / "index.html"
+    if index.is_file():
+        return FileResponse(index)
+    raise HTTPException(status_code=404, detail="Frontend build not found")

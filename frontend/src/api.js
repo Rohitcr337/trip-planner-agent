@@ -1,6 +1,7 @@
 import { clearSession, endSession, getToken, SESSION_ENDED } from "./auth.js";
 
-export const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const configuredApiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
+export const API_URL = configuredApiUrl.replace(/\/+$/, "");
 
 export const MESSAGES = {
   dailyLimit: "Daily limit reached. The planner has used today's allowance; please try again tomorrow.",
