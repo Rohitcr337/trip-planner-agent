@@ -1,5 +1,7 @@
 # Cairn
 
+[![CI](https://github.com/Rohitcr337/trip-planner-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Rohitcr337/trip-planner-agent/actions/workflows/ci.yml)
+
 Cairn builds source-traced trip itineraries for Jaipur, Chennai and Goa. It combines local guide retrieval, weather and cost estimates, a checked itinerary draft, and a frontend that streams progress and displays sources.
 
 ## How it works
@@ -82,6 +84,16 @@ npm run dev
 
 Open the Vite URL shown in the terminal.
 
+## Run with Docker
+
+From the repository root, build and start the app with Docker Compose:
+
+```sh
+docker compose up --build
+```
+
+Open `http://localhost:8000`. The built React app and API are served by the same container. The image fetches the guide files and builds the retrieval index during its build. Compose defaults `DEMO_MODE` to `1`, so sample planning works without model credentials. For live planning, set `DEMO_MODE=0` and provide `LLM_API_KEY` through the optional `.env` file. SQLite data and response caches persist in the `app_var` and `app_cache` named volumes.
+
 ## Demo mode
 
 Set `DEMO_MODE=1` for deterministic offline sample plans. Demo planning needs no login. It does not call the model provider; map tiles and any explicitly enabled external weather or place services can still make network requests. Costs in demo and live plans are estimates.
@@ -111,11 +123,11 @@ The easy set puts 20 of 20 answerable questions in the top 4, with 18 of 20 firs
 - Costs are estimates, not live prices.
 - Retrieval is word-based rather than neural.
 - The model provider has a small daily free-tier quota; live planning is capped per user and globally.
-- Accounts and saved trips are available through the API; the frontend does not have an account screen yet.
+- Hosted deployment remains on the roadmap.
 
 ## Roadmap
 
-Docker packaging and neural embeddings are planned.
+Neural embeddings and hosted deployment are planned.
 
 ## Data note
 
