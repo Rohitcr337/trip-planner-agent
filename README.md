@@ -72,6 +72,10 @@ $env:DEMO_MODE = "1"
 
 Accounts, sessions and saved trips live in SQLite at `var/cairn.db`; set `DATABASE_PATH` to use another file. Live planning requires a bearer token from `POST /auth/register` or `POST /auth/login`. Each user gets 5 live plans per UTC day by default (`PER_USER_DAILY_CALLS`), in addition to the global cap of 15 model calls per day.
 
+### Optional secondary model provider
+
+The optional secondary model provider uses an OpenAI-compatible chat completions endpoint. Set all three variables `SECONDARY_LLM_BASE_URL`, `SECONDARY_LLM_API_KEY` and `SECONDARY_LLM_MODEL` to enable it. After the primary provider exhausts its retries on a timeout or server error, or returns HTTP 429, `ask()` tries the secondary once. Secondary calls use the same timeout and count toward the global daily cap. Leave any variable blank to keep the secondary provider disabled.
+
 ### Frontend
 
 In a second terminal:

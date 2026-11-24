@@ -45,8 +45,10 @@ def _cache_path(key: str) -> str:
     return os.path.join(_CACHE_DIR, f"{key}.json")
 
 
-def _hash(prompt: str, model: str) -> str:
-    payload = json.dumps({"model": model, "prompt": prompt}, sort_keys=True)
+def _hash(prompt: str, model: str, provider: str = "gemini") -> str:
+    payload = json.dumps(
+        {"provider": provider, "model": model, "prompt": prompt}, sort_keys=True
+    )
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -144,6 +146,69 @@ def _call_api(prompt: str, model: str, api_key: str) -> str:
     return response.text
 
 
+def _secondary_config() -> tuple[str, str, str] | None:
+    values = (
+        os.getenv("SECONDARY_LLM_BASE_URL"),
+        os.getenv("SECONDARY_LLM_API_KEY"),
+        os.getenv("SECONDARY_LLM_MODEL"),
+    )
+    if not all(value and value.strip() for value in values):
+        return None
+    base_url, api_key, model = (value.strip() for value in values)
+    return base_url.rstrip("/"), api_key, model
+
+
+def _call_secondary(prompt: str, base_url: str, api_key: str, model: str) -> str:
+    response = httpx.post(
+        f"{base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json={"model": model, "messages": [{"role": "user", "content": prompt}]},
+        timeout=30.0,
+    )
+    response.raise_for_status()
+    content = response.json()["choices"][0]["message"]["content"]
+    if not isinstance(content, str) or not content:
+        raise ValueError("Secondary provider returned no text")
+    return content
+
+
+def _save_response(path: str, provider: str, model: str, prompt: str, text: str, elapsed: float) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(
+            {"provider": provider, "model": model, "prompt": prompt, "response": text, "elapsed_s": elapsed},
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+
+def _try_secondary(prompt: str, primary_model: str) -> tuple[str, str, str] | None:
+    config = _secondary_config()
+    if config is None:
+        return None
+    base_url, api_key, model = config
+    key = _hash(prompt, model, "openai-compatible")
+    path = _cache_path(key)
+    if os.path.exists(path):
+        print("cache hit")
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)["response"], path, model
+    started = time.perf_counter()
+    record_model_call()
+    try:
+        text = _call_secondary(prompt, base_url, api_key, model)
+    except ModelCallLimitReached:
+        raise
+    except Exception as exc:
+        status = _get_status_code(exc)
+        suffix = f" (HTTP {status})" if status else ""
+        raise ModelUnavailableError(
+            f"Both model providers failed; secondary provider request failed{suffix}."
+        ) from None
+    _save_response(path, "openai-compatible", model, prompt, text, time.perf_counter() - started)
+    return text, path, model
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def ask(prompt: str, model: str | None = None) -> str:
@@ -170,13 +235,20 @@ def ask(prompt: str, model: str | None = None) -> str:
 
     chosen_model = model if model is not None else os.getenv("LLM_MODEL", _DEFAULT_MODEL)
 
-    key = _hash(prompt, chosen_model)
+    key = _hash(prompt, chosen_model, "gemini")
     path = _cache_path(key)
 
+    secondary = _secondary_config()
+    secondary_path = (
+        _cache_path(_hash(prompt, secondary[2], "openai-compatible"))
+        if secondary is not None else None
+    )
+
     # ── Cache hit ─────────────────────────────────────────────────────────
-    if os.path.exists(path):
+    cached_path = path if os.path.exists(path) else secondary_path
+    if cached_path is not None and os.path.exists(cached_path):
         print("cache hit")
-        with open(path, encoding="utf-8") as f:
+        with open(cached_path, encoding="utf-8") as f:
             return json.load(f)["response"]
 
     # ── Live call with retries ─────────────────────────────────────────────
@@ -198,34 +270,35 @@ def ask(prompt: str, model: str | None = None) -> str:
                 code = _get_status_code(exc) or "4xx"
                 status_text = _get_status_text(exc)
                 if code == 429:
+                    fallback = _try_secondary(prompt, chosen_model)
+                    if fallback is not None:
+                        return fallback[0]
                     delay = _extract_retry_delay(exc)
                     delay_msg = f" Retry delay: {delay}." if delay else " Retry delay not specified."
                     raise ModelUnavailableError(
-                        f"Gemini API client error: status {code} ({status_text}).{delay_msg} {exc}"
-                    ) from exc
+                        f"Gemini API client error: status {code} ({status_text}).{delay_msg}"
+                    ) from None
                 raise ModelUnavailableError(
-                    f"Gemini API client error: status {code} ({status_text}). {exc}"
-                ) from exc
+                    f"Gemini API client error: status {code} ({status_text})."
+                ) from None
 
             # 2. Check if error is retryable (timeout or 5xx server error)
             if not _is_retryable_error(exc):
-                raise ModelUnavailableError(f"Gemini API error (non-retryable): {exc}") from exc
+                raise ModelUnavailableError("Gemini API error (non-retryable).") from None
 
             # 3. Retryable error (timeout or 5xx): retry up to _MAX_RETRIES
             if attempt <= _MAX_RETRIES:
                 time.sleep(attempt)
             else:
+                fallback = _try_secondary(prompt, chosen_model)
+                if fallback is not None:
+                    return fallback[0]
+                code = _get_status_code(exc)
+                status = f" HTTP {code}." if code else "."
                 raise ModelUnavailableError(
-                    f"Gemini API call failed after {_MAX_RETRIES + 1} attempts. "
-                    f"Last error: {exc}"
-                ) from exc
+                    f"Gemini API call failed after {_MAX_RETRIES + 1} attempts.{status}"
+                ) from None
 
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(
-            {"model": chosen_model, "prompt": prompt, "response": text, "elapsed_s": elapsed},
-            f,
-            ensure_ascii=False,
-            indent=2,
-        )
+    _save_response(path, "gemini", chosen_model, prompt, text, elapsed)
 
     return text

@@ -331,3 +331,113 @@ class TestMissingApiKey:
 
         with pytest.raises(RuntimeError, match="LLM_API_KEY"):
             llm_mod.ask("anything")
+
+
+def _enable_secondary(monkeypatch):
+    monkeypatch.setenv("SECONDARY_LLM_BASE_URL", "https://secondary.example/v1/")
+    monkeypatch.setenv("SECONDARY_LLM_API_KEY", "secondary-secret")
+    monkeypatch.setenv("SECONDARY_LLM_MODEL", "compact-chat")
+
+
+def _secondary_response(text="backup response"):
+    response = MagicMock()
+    response.raise_for_status.return_value = None
+    response.json.return_value = {
+        "choices": [{"message": {"content": text}}]
+    }
+    return response
+
+
+class TestSecondaryProvider:
+    def test_secondary_is_off_unless_all_settings_are_present(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        monkeypatch.delenv("SECONDARY_LLM_BASE_URL", raising=False)
+        monkeypatch.delenv("SECONDARY_LLM_API_KEY", raising=False)
+        monkeypatch.delenv("SECONDARY_LLM_MODEL", raising=False)
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = errors.ServerError(
+            503, {"error": {"code": 503, "message": "down", "status": "UNAVAILABLE"}}
+        )
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post") as secondary, \
+             patch("backend.app.llm.time.sleep"):
+            with pytest.raises(RuntimeError, match="Gemini API call failed"):
+                llm_mod.ask("offline")
+        secondary.assert_not_called()
+
+    @pytest.mark.parametrize("status", [503, 429])
+    def test_uses_secondary_after_primary_503_or_429(self, tmp_path, monkeypatch, status):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        _enable_secondary(monkeypatch)
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        if status == 503:
+            failure = errors.ServerError(
+                status, {"error": {"code": status, "message": "unavailable", "status": "UNAVAILABLE"}}
+            )
+            client.models.generate_content.side_effect = failure
+        else:
+            client.models.generate_content.side_effect = errors.ClientError(
+                status, {"error": {"code": status, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+            )
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post", return_value=_secondary_response()) as post, \
+             patch("backend.app.llm.time.sleep"):
+            result = llm_mod.ask(f"fallback {status}")
+
+        assert result == "backup response"
+        assert client.models.generate_content.call_count == (3 if status == 503 else 1)
+        assert post.call_count == 1
+        assert post.call_args.args[0] == "https://secondary.example/v1/chat/completions"
+        assert post.call_args.kwargs["timeout"] == 30.0
+        assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer secondary-secret"
+
+    def test_both_providers_fail_without_exposing_keys_or_bodies(self, tmp_path, monkeypatch, caplog):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        _enable_secondary(monkeypatch)
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = errors.ServerError(
+            503,
+            {"error": {"code": 503, "message": "primary-secret request body", "status": "UNAVAILABLE"}},
+        )
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post", side_effect=httpx.HTTPError("secondary-secret body")), \
+             patch("backend.app.llm.time.sleep"):
+            with pytest.raises(RuntimeError, match="Both model providers failed") as exc_info:
+                llm_mod.ask("sensitive request body")
+        assert "primary-secret" not in str(exc_info.value)
+        assert "secondary-secret" not in str(exc_info.value)
+        assert "sensitive request body" not in str(exc_info.value)
+        assert "primary-secret" not in caplog.text
+        assert "secondary-secret" not in caplog.text
+
+    def test_cache_hash_includes_provider_and_model(self):
+        import backend.app.llm as llm_mod
+
+        assert llm_mod._hash("same", "model", "gemini") != llm_mod._hash("same", "model", "openai-compatible")
+        assert llm_mod._hash("same", "one", "openai-compatible") != llm_mod._hash("same", "two", "openai-compatible")
+
+    def test_secondary_fallback_result_is_cached_under_secondary_key(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        _enable_secondary(monkeypatch)
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = errors.ClientError(
+            429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post", return_value=_secondary_response()), \
+             patch("backend.app.llm.time.sleep"):
+            assert llm_mod.ask("cached backup") == "backup response"
+        path = tmp_path / f"{llm_mod._hash('cached backup', 'compact-chat', 'openai-compatible')}.json"
+        assert json.loads(path.read_text(encoding="utf-8"))["provider"] == "openai-compatible"
