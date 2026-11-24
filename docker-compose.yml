@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DEMO_MODE: "${DEMO_MODE:-1}"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - app_var:/app/var
+      - app_cache:/app/cache
+
+volumes:
+  app_var:
+  app_cache:
