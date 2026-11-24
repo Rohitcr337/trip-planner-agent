@@ -55,6 +55,11 @@ def test_options_reports_demo_mode_and_login_requirement(monkeypatch):
     assert data_demo["demo_mode"] is True
     assert data_demo["login_required"] is False
 
+    monkeypatch.setenv("DEMO_MODE", "true")
+    data_other_value = client.get("/options").json()
+    assert data_other_value["demo_mode"] is False
+    assert data_other_value["login_required"] is True
+
 
 def test_cors_defaults_allow_both_local_frontend_origins(monkeypatch):
     client = _client_with_origins(monkeypatch)

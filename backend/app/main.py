@@ -140,7 +140,7 @@ def health():
 @app.get("/options")
 def options():
     """Return the choices used to build a trip request form."""
-    demo_mode = os.getenv("DEMO_MODE") == "1"
+    demo_mode = _demo_mode_enabled()
     return {
         "cities": ["Jaipur", "Chennai", "Goa"],
         "destinations": [
@@ -207,6 +207,9 @@ _STEP_MESSAGES = {
 
 def _event(event_name: str, payload: dict) -> str:
     return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+def _demo_mode_enabled() -> bool:
+    return os.getenv("DEMO_MODE") == "1"
 
 
 def _planning_event_stream(
@@ -341,7 +344,7 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
                 media_type="text/event-stream",
             )
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    demo = os.getenv("DEMO_MODE") == "1"
+    demo = _demo_mode_enabled()
     remaining_calls = None
     if not demo:
         user = current_user(authorization)
