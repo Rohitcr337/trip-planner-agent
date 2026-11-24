@@ -11,7 +11,7 @@ export function CairnMark({ className = "size-8" }) {
   );
 }
 
-export default function Header({ onSwitchAccount }) {
+export default function Header({ onSwitchAccount, showSignIn = true }) {
   const { user, openSignIn, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const accountRef = useRef(null);
@@ -95,7 +95,7 @@ export default function Header({ onSwitchAccount }) {
                 </div>
               )}
             </>
-          ) : (
+          ) : showSignIn ? (
             <button
               type="button"
               onClick={() => openSignIn()}
@@ -103,7 +103,7 @@ export default function Header({ onSwitchAccount }) {
             >
               Sign in
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     </header>

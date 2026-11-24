@@ -239,7 +239,7 @@ function AppShell() {
   const showEntry = homeRoute && authReady && !user && !entrySeen;
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
-      <Header onSwitchAccount={switchAccount} />
+      <Header onSwitchAccount={switchAccount} showSignIn={!showEntry} />
       <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6">
         {showEntry ? (
           <EntryScreen
