@@ -18,7 +18,9 @@ export function useAuth() {
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(() => !getToken());
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState("sign-in");
   const [notice, setNotice] = useState("");
   const pending = useRef(null);
 
@@ -32,10 +34,15 @@ export default function AuthProvider({ children }) {
   }), []);
 
   useEffect(() => {
-    if (!getToken()) return undefined;
+    if (!getToken()) {
+      setAuthReady(true);
+      return undefined;
+    }
     let active = true;
-    fetchMe().then((result) => {
+    Promise.resolve(fetchMe()).then((result) => {
       if (active && result?.ok && result.data?.email) setUser(result.data);
+    }).catch(() => {}).finally(() => {
+      if (active) setAuthReady(true);
     });
     return () => {
       active = false;
@@ -45,16 +52,20 @@ export default function AuthProvider({ children }) {
   const closeSignIn = useCallback(() => {
     pending.current = null;
     setDialogOpen(false);
+    setNotice("");
   }, []);
 
-  const openSignIn = useCallback((after) => {
+  const openSignIn = useCallback((after, initialNotice = "", initialMode = "sign-in") => {
     pending.current = typeof after === "function" ? after : null;
+    setNotice(initialNotice || "");
+    setDialogMode(initialMode || "sign-in");
     setDialogOpen(true);
   }, []);
 
   const completeSignIn = useCallback((session) => {
     setSession(session.token);
     setUser(session.user);
+    setAuthReady(true);
     setNotice("");
     setDialogOpen(false);
     const next = pending.current;
@@ -74,12 +85,18 @@ export default function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, notice, openSignIn, signOut }}>
+    <AuthContext.Provider value={{ user, authReady, notice, openSignIn, signOut }}>
       <div inert={dialogOpen || undefined}>{children}</div>
       {notice && !dialogOpen && (
         <p role="status" className="sr-only">{notice}</p>
       )}
-      <AuthDialog open={dialogOpen} notice={notice} onClose={closeSignIn} onAuthenticated={completeSignIn} />
+      <AuthDialog
+        open={dialogOpen}
+        notice={notice}
+        initialMode={dialogMode}
+        onClose={closeSignIn}
+        onAuthenticated={completeSignIn}
+      />
     </AuthContext.Provider>
   );
 }

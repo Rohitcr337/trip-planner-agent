@@ -11,7 +11,7 @@ export function CairnMark({ className = "size-8" }) {
   );
 }
 
-export default function Header() {
+export default function Header({ onSwitchAccount }) {
   const { user, openSignIn, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const accountRef = useRef(null);
@@ -69,6 +69,18 @@ export default function Header() {
                   <a role="menuitem" href="#/trips" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center rounded-control px-3 text-small font-semibold text-text hover:bg-surface-muted">
                     My trips
                   </a>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (onSwitchAccount) onSwitchAccount();
+                      else signOut();
+                    }}
+                    className="flex min-h-11 w-full items-center rounded-control px-3 text-left text-small font-semibold text-text hover:bg-surface-muted"
+                  >
+                    Switch account
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

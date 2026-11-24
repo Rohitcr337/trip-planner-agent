@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App.jsx";
+import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
 import { fetchOptions, streamPlan } from "../api.js";
 
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), streamPlan: vi.fn() }));
@@ -11,6 +11,7 @@ const swappedResult = { ...result, draft: { ...draft, days: [{ ...draft.days[0],
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.setItem(ENTRY_STORAGE_KEY, "1");
   fetchOptions.mockResolvedValue({ ok: true, options });
 });
 

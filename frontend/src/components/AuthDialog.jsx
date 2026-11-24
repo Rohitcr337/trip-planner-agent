@@ -19,14 +19,14 @@ export function publicAuthError(result, email) {
   return "Could not sign in or create an account. Please try again.";
 }
 
-export default function AuthDialog({ open, notice = "", onClose, onAuthenticated }) {
+export default function AuthDialog({ open, notice = "", initialMode = "sign-in", onClose, onAuthenticated }) {
   const titleId = useId();
   const errorId = useId();
   const hintId = useId();
   const dialogRef = useRef(null);
   const emailRef = useRef(null);
   const attempt = useRef(0);
-  const [mode, setMode] = useState("sign-in");
+  const [mode, setMode] = useState(initialMode || "sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -36,6 +36,7 @@ export default function AuthDialog({ open, notice = "", onClose, onAuthenticated
   useEffect(() => {
     if (!open) return undefined;
     const previous = document.activeElement;
+    setMode(initialMode || "sign-in");
     setPassword("");
     setError("");
     setShowPassword(false);
@@ -45,7 +46,7 @@ export default function AuthDialog({ open, notice = "", onClose, onAuthenticated
       attempt.current += 1;
       if (previous instanceof HTMLElement) previous.focus();
     };
-  }, [open]);
+  }, [open, initialMode]);
 
   if (!open) return null;
 

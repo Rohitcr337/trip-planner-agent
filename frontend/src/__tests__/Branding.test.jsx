@@ -1,12 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import App from "../App.jsx";
+import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
 import Header from "../components/Header.jsx";
 import { fetchOptions } from "../api.js";
 
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), streamPlan: vi.fn() }));
 
 afterEach(() => window.history.pushState({}, "", "/"));
+
+beforeEach(() => sessionStorage.setItem(ENTRY_STORAGE_KEY, "1"));
 
 describe("branding", () => {
   it("shows the Cairn name next to a three-stone mark that links home", () => {

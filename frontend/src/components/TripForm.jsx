@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CircleAlert } from "lucide-react";
 import { fetchOptions } from "../api.js";
+import { useAuth } from "./AuthProvider.jsx";
 import ErrorAlert from "./ErrorAlert.jsx";
 import DestinationCombobox from "./DestinationCombobox.jsx";
 import Spinner from "./Spinner.jsx";
@@ -141,6 +142,7 @@ function OptionsSkeleton() {
 }
 
 export default function TripForm({ onSubmit, onRequestChange, planning = false }) {
+  const { user, openSignIn } = useAuth();
   const [load, setLoad] = useState({ status: "loading", options: null, message: "" });
   const [values, setValues] = useState(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -213,10 +215,14 @@ export default function TripForm({ onSubmit, onRequestChange, planning = false }
   const handleSubmit = (event) => {
     event.preventDefault();
     if (planning) return;
+    if (options?.login_required && !user) {
+      openSignIn(null, "Sign in to plan with the live model.");
+      return;
+    }
     const outcome = validateTrip(values, options);
     if (outcome.request) {
       setShowErrors(false);
-      onSubmit?.(outcome.request);
+      onSubmit?.(outcome.request, options);
       return;
     }
     setShowErrors(true);

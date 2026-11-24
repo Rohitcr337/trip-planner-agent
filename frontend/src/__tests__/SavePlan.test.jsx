@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App.jsx";
+import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
 import { approveTrip, createTrip, fetchMe, fetchOptions, loginAccount, logoutAccount, registerAccount, streamPlan } from "../api.js";
 import { clearSession, setSession } from "../auth.js";
 
@@ -43,6 +43,7 @@ async function renderSignedInApp() {
 beforeEach(() => {
   clearSession();
   sessionStorage.clear();
+  sessionStorage.setItem(ENTRY_STORAGE_KEY, "1");
   vi.clearAllMocks();
   fetchOptions.mockResolvedValue({ ok: true, options });
   fetchMe.mockResolvedValue({ ok: false });

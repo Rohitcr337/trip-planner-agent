@@ -100,7 +100,8 @@ describe("saved trips", () => {
       endSession();
       return { ok: false, status: 401, message: "Your session ended. Please sign in again." };
     });
-    await openTrips();
+    window.location.hash = "#/trips";
+    render(<App />);
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Your session ended. Please sign in again.")).toBeTruthy();
   });

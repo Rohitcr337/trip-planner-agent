@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { streamPlan } from "./api.js";
-import AuthProvider from "./components/AuthProvider.jsx";
+import AuthProvider, { useAuth } from "./components/AuthProvider.jsx";
 import Header from "./components/Header.jsx";
 import Footer from "./components/Footer.jsx";
 import NotFound from "./components/NotFound.jsx";
@@ -14,8 +14,28 @@ import MapView from "./components/MapView.jsx";
 import ChecksPanel from "./components/ChecksPanel.jsx";
 import SavePlanActions from "./components/SavePlanActions.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
+import EntryScreen from "./components/EntryScreen.jsx";
+
+export const ENTRY_STORAGE_KEY = "cairn_entry_seen";
 
 const HOME_PATHS = new Set(["/", "/index.html"]);
+
+function entryWasSeen() {
+  try {
+    return window.sessionStorage.getItem(ENTRY_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setEntrySeen(seen) {
+  try {
+    if (seen) window.sessionStorage.setItem(ENTRY_STORAGE_KEY, "1");
+    else window.sessionStorage.removeItem(ENTRY_STORAGE_KEY);
+  } catch {
+    // The in-memory state still applies if browser storage is unavailable.
+  }
+}
 
 function weatherUnavailableReason(status) {
   const reason = String(status?.reason || "").trim();
@@ -190,8 +210,10 @@ function Planner() {
   );
 }
 
-export default function App() {
+function AppShell() {
+  const { user, authReady, openSignIn, signOut } = useAuth();
   const [route, setRoute] = useState(() => window.location.hash || window.location.pathname);
+  const [entrySeen, setEntrySeenState] = useState(entryWasSeen);
   useEffect(() => {
     const syncRoute = () => setRoute(window.location.hash || window.location.pathname);
     window.addEventListener("hashchange", syncRoute);
@@ -201,16 +223,37 @@ export default function App() {
     window.location.hash = path.startsWith("#") ? path.slice(1) : path;
     setRoute(window.location.hash);
   };
+  const continueAsGuest = () => {
+    setEntrySeen(true);
+    setEntrySeenState(true);
+  };
+  const switchAccount = () => {
+    void signOut();
+    setEntrySeen(false);
+    setEntrySeenState(false);
+    window.history.replaceState({}, "", window.location.pathname || "/");
+    setRoute(window.location.pathname || "/");
+  };
   const tripMatch = route.match(/^#?\/trips(?:\/([^/]+))?\/?$/);
+  const homeRoute = HOME_PATHS.has(route);
+  const showEntry = homeRoute && authReady && !user && !entrySeen;
   return (
-    <AuthProvider>
-      <div className="flex min-h-screen flex-col bg-bg text-text">
-        <Header />
-        <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6">
-          {tripMatch ? <SavedTrips tripId={tripMatch[1] || null} navigate={navigate} /> : HOME_PATHS.has(route) ? <Planner /> : <NotFound />}
-        </main>
-        <Footer />
-      </div>
-    </AuthProvider>
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <Header onSwitchAccount={switchAccount} />
+      <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6">
+        {showEntry ? (
+          <EntryScreen
+            onContinueGuest={continueAsGuest}
+            onSignIn={() => openSignIn()}
+            onCreateAccount={() => openSignIn(null, "", "create")}
+          />
+        ) : tripMatch ? <SavedTrips tripId={tripMatch[1] || null} navigate={navigate} /> : homeRoute ? <Planner /> : <NotFound />}
+      </main>
+      <Footer />
+    </div>
   );
+}
+
+export default function App() {
+  return <AuthProvider><AppShell /></AuthProvider>;
 }

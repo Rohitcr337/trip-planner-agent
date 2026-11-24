@@ -77,7 +77,7 @@ describe("TripForm", () => {
     fireEvent.click(screen.getByLabelText("Packed"));
     fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-12-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
-    expect(onSubmit).toHaveBeenCalledWith({ destination: "Goa", days: 2, budget: 12000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-01" });
+    expect(onSubmit).toHaveBeenCalledWith({ destination: "Goa", days: 2, budget: 12000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-01" }, options);
   });
 
   it("can deselect an interest and submit custom interests alone", async () => {

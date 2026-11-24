@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App.jsx";
+import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
 import { fetchMe, fetchOptions, loginAccount, logoutAccount, registerAccount, streamPlan } from "../api.js";
 import { clearSession, endSession, getToken, SESSION_ENDED, SESSION_STORAGE_KEY, setSession } from "../auth.js";
 
@@ -41,6 +41,7 @@ async function renderApp() {
 beforeEach(() => {
   clearSession("");
   sessionStorage.clear();
+  sessionStorage.setItem(ENTRY_STORAGE_KEY, "1");
   localStorage.clear();
   vi.resetAllMocks();
   fetchOptions.mockResolvedValue({ ok: true, options });
@@ -145,10 +146,13 @@ describe("account dialog", () => {
 
     const menu = screen.getByRole("menu", { name: "Account" });
     const myTrips = within(menu).getByRole("menuitem", { name: "My trips" });
+    const switchAccount = within(menu).getByRole("menuitem", { name: "Switch account" });
     const signOut = within(menu).getByRole("menuitem", { name: "Sign out" });
     expect(account.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(myTrips);
     fireEvent.keyDown(myTrips, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(switchAccount);
+    fireEvent.keyDown(switchAccount, { key: "ArrowDown" });
     expect(document.activeElement).toBe(signOut);
     fireEvent.keyDown(signOut, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
