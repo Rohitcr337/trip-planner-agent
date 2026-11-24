@@ -5,7 +5,7 @@ import { fetchOptions } from "../api.js";
 
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn() }));
 
-const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }, { name: "Chennai", lat: 13.1, lon: 80.3 }, { name: "Goa", lat: 15.5, lon: 73.8 }], styles: ["relaxed", "packed"], day_range: { min: 1, max: 7 }, interest_suggestions: ["history", "food"] };
+const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }, { name: "Chennai", lat: 13.1, lon: 80.3 }, { name: "Goa", lat: 15.5, lon: 73.8 }], styles: ["relaxed", "packed"], day_range: { min: 1, max: 7 }, forecast_window: { start: "2026-11-24", end: "2026-12-09" }, interest_suggestions: ["history", "food"] };
 const validValues = { destination: "Jaipur", days: "3", budget: "15000", interests: ["history"], otherInterests: "", style: "relaxed", startDate: "" };
 
 beforeEach(() => fetchOptions.mockResolvedValue({ ok: true, options }));
@@ -43,10 +43,29 @@ describe("validation", () => {
 });
 
 describe("TripForm", () => {
-  it("explains that a start date adds the forecast", async () => {
+  it("shows the forecast window on the start date input", async () => {
     render(<TripForm onSubmit={vi.fn()} />);
+    const date = await screen.findByLabelText("Start date");
+    expect(date.min).toBe(options.forecast_window.start);
+    expect(date.max).toBe(options.forecast_window.end);
+    expect(screen.getByText("Forecast available for the next 16 days.")).toBeTruthy();
+  });
+
+  it("accepts dates outside either side of the forecast window with a calm warning", async () => {
+    const onSubmit = vi.fn();
+    render(<TripForm onSubmit={onSubmit} />);
     await screen.findByLabelText("Start date");
-    expect(screen.getByText("Add a start date to include the forecast.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Destination"), { target: { value: "Goa" } });
+    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Food" }));
+    const date = screen.getByLabelText("Start date");
+    for (const outsideDate of ["2026-11-23", "2026-12-10"]) {
+      fireEvent.change(date, { target: { value: outsideDate } });
+      expect(screen.getByRole("status").textContent).toMatch(/outside the forecast window/i);
+      expect(date.getAttribute("aria-invalid")).toBe("false");
+      fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
+      expect(onSubmit.mock.calls.at(-1)[0].start_date).toBe(outsideDate);
+    }
   });
 
   it("loads options and presents a linked, focused error summary", async () => {

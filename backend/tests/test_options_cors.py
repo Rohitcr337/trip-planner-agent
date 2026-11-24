@@ -1,4 +1,5 @@
 import importlib
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
@@ -37,6 +38,11 @@ def test_options_returns_form_values():
     ]
     assert data["styles"] == ["relaxed", "packed"]
     assert data["day_range"] == {"min": 1, "max": 7}
+    today = datetime.now(timezone.utc).date()
+    assert data["forecast_window"] == {
+        "start": today.isoformat(),
+        "end": (today + timedelta(days=15)).isoformat(),
+    }
     assert "history" in data["interest_suggestions"]
     assert "demo_mode" in data
     assert "login_required" in data

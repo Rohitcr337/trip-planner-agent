@@ -232,7 +232,12 @@ export default function TripForm({ onSubmit, onRequestChange, planning = false }
   const daysHint = `From ${options.day_range.min} to ${options.day_range.max} days.`;
   const budgetHint = "Total per person, in INR, for the whole trip.";
   const otherHint = "Optional. Separate with commas, for example: street art, cycling.";
-  const dateHint = "Add a start date to include the forecast.";
+  const forecastWindow = options.forecast_window;
+  const dateOutsideForecast = Boolean(
+    values.startDate && forecastWindow &&
+    (values.startDate < forecastWindow.start || values.startDate > forecastWindow.end)
+  );
+  const dateHint = "Forecast available for the next 16 days.";
 
   return (
     <form noValidate onSubmit={handleSubmit} className="mt-6" aria-describedby={errorList.length ? "trip-errors-title" : undefined}>
@@ -405,6 +410,8 @@ export default function TripForm({ onSubmit, onRequestChange, planning = false }
           <input
             id="trip-start-date"
             type="date"
+              min={forecastWindow?.start}
+              max={forecastWindow?.end}
             value={values.startDate}
             onChange={(event) => update("startDate", event.target.value)}
             aria-invalid={Boolean(visibleErrors.startDate)}
@@ -412,6 +419,11 @@ export default function TripForm({ onSubmit, onRequestChange, planning = false }
             className={`${inputBase} mt-2 ${visibleErrors.startDate ? "border-danger hover:border-danger" : "border-border-strong"}`}
           />
           <FieldMessage id="trip-start-date" hint={dateHint} error={visibleErrors.startDate} />
+          {dateOutsideForecast && !visibleErrors.startDate && (
+            <p role="status" className="mt-1 text-small text-text-muted">
+              This date is outside the forecast window; the plan can still be created without a forecast.
+            </p>
+          )}
         </div>
 
         <button

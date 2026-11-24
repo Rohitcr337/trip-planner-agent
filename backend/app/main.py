@@ -12,6 +12,7 @@ import logging
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -163,6 +164,8 @@ def health():
 def options():
     """Return the choices used to build a trip request form."""
     demo_mode = _demo_mode_enabled()
+    forecast_start = datetime.now(timezone.utc).date()
+    forecast_end = forecast_start + timedelta(days=15)
     return {
         "cities": ["Jaipur", "Chennai", "Goa"],
         "destinations": [
@@ -171,6 +174,10 @@ def options():
         ],
         "styles": ["relaxed", "packed"],
         "day_range": {"min": 1, "max": 7},
+        "forecast_window": {
+            "start": forecast_start.isoformat(),
+            "end": forecast_end.isoformat(),
+        },
         "interest_suggestions": [
             "history", "food", "culture", "beaches", "nature", "shopping",
             "nightlife", "temples", "architecture", "markets", "relaxation",

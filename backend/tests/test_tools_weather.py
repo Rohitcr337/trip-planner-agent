@@ -5,7 +5,7 @@ All HTTP is mocked; no test makes a real network call.
 Covers: normal response, out-of-range dates, missing start date,
 network error, malformed response, and the on-disk cache.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import httpx
@@ -20,7 +20,7 @@ def _isolated_cache(tmp_path, monkeypatch):
 
 
 def _today_plus(days: int) -> str:
-    return (date.today() + timedelta(days=days)).isoformat()
+    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
 
 
 def _fake_response(payload: dict) -> Mock:

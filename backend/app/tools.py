@@ -13,7 +13,7 @@ import logging
 import math
 import os
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -161,7 +161,7 @@ def get_weather(city: str, start_date: str | None, days: int) -> dict[str, Any]:
     if day_count < 1:
         return _unavailable("days must be at least 1.")
 
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     last_covered = today + timedelta(days=FORECAST_MAX_DAYS - 1)
     requested = [start + timedelta(days=offset) for offset in range(day_count)]
     end = requested[-1]
