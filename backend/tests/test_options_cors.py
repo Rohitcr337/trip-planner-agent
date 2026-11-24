@@ -38,6 +38,22 @@ def test_options_returns_form_values():
     assert data["styles"] == ["relaxed", "packed"]
     assert data["day_range"] == {"min": 1, "max": 7}
     assert "history" in data["interest_suggestions"]
+    assert "demo_mode" in data
+    assert "login_required" in data
+
+
+def test_options_reports_demo_mode_and_login_requirement(monkeypatch):
+    client = TestClient(main_module.app)
+
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    data_live = client.get("/options").json()
+    assert data_live["demo_mode"] is False
+    assert data_live["login_required"] is True
+
+    monkeypatch.setenv("DEMO_MODE", "1")
+    data_demo = client.get("/options").json()
+    assert data_demo["demo_mode"] is True
+    assert data_demo["login_required"] is False
 
 
 def test_cors_defaults_allow_both_local_frontend_origins(monkeypatch):

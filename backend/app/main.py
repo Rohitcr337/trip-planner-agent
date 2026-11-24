@@ -140,6 +140,7 @@ def health():
 @app.get("/options")
 def options():
     """Return the choices used to build a trip request form."""
+    demo_mode = os.getenv("DEMO_MODE") == "1"
     return {
         "cities": ["Jaipur", "Chennai", "Goa"],
         "destinations": [
@@ -152,6 +153,8 @@ def options():
             "history", "food", "culture", "beaches", "nature", "shopping",
             "nightlife", "temples", "architecture", "markets", "relaxation",
         ],
+        "demo_mode": demo_mode,
+        "login_required": not demo_mode,
     }
 
 
