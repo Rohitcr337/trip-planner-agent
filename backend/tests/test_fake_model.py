@@ -168,6 +168,7 @@ def test_overlapping_stop_names_do_not_repeat_places():
 
 @pytest.mark.parametrize("city", ["Jaipur", "Chennai", "Goa"])
 @pytest.mark.parametrize("interests", [["beaches", "food"], ["history", "culture"]])
+@pytest.mark.requires_real_index
 def test_offline_sample_backfills_each_day_with_unique_guide_stops(city, interests):
     request = {
         "destination": city, "days": 2, "budget": 50000,
