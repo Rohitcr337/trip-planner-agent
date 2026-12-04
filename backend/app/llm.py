@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+from urllib.parse import urlsplit
 
 import httpx
 from google import genai
@@ -70,6 +71,26 @@ def _get_status_text(exc: Exception) -> str:
     if code:
         return f"HTTP {code}"
     return "UNKNOWN_STATUS"
+
+
+def _get_request_path(exc: Exception, base_url: str) -> str:
+    try:
+        request = getattr(exc, "request", None)
+        url = getattr(request, "url", None)
+        path = getattr(url, "path", None)
+    except Exception:
+        path = None
+    if isinstance(path, str) and path:
+        return path
+    base_path = urlsplit(base_url).path.rstrip("/")
+    return f"{base_path}/chat/completions"
+
+
+def _clean_env_value(value: str | None) -> str:
+    cleaned = (value or "").strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in "\"'":
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
 
 
 def _extract_retry_delay(exc: Exception) -> str | None:
@@ -152,9 +173,10 @@ def _secondary_config() -> tuple[str, str, str] | None:
         os.getenv("SECONDARY_LLM_API_KEY"),
         os.getenv("SECONDARY_LLM_MODEL"),
     )
-    if not all(value and value.strip() for value in values):
+    cleaned = tuple(_clean_env_value(value) for value in values)
+    if not all(cleaned):
         return None
-    base_url, api_key, model = (value.strip() for value in values)
+    base_url, api_key, model = cleaned
     return base_url.rstrip("/"), api_key, model
 
 
@@ -202,8 +224,9 @@ def _try_secondary(prompt: str, primary_model: str) -> tuple[str, str, str] | No
     except Exception as exc:
         status = _get_status_code(exc)
         suffix = f" (HTTP {status})" if status else ""
+        request_path = _get_request_path(exc, base_url)
         raise ModelUnavailableError(
-            f"Both model providers failed; secondary provider request failed{suffix}."
+            f"Both model providers failed; secondary provider request failed{suffix} at {request_path}."
         ) from None
     _save_response(path, "openai-compatible", model, prompt, text, time.perf_counter() - started)
     return text, path, model

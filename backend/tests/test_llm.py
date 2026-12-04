@@ -21,6 +21,16 @@ from google.genai import errors
 
 
 @pytest.fixture(autouse=True)
+def _disable_secondary_provider_by_default(monkeypatch):
+    for name in (
+        "SECONDARY_LLM_BASE_URL",
+        "SECONDARY_LLM_API_KEY",
+        "SECONDARY_LLM_MODEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def isolate_model_quota(tmp_path, monkeypatch):
     from backend.app import quota
 
@@ -349,6 +359,33 @@ def _secondary_response(text="backup response"):
 
 
 class TestSecondaryProvider:
+    def test_secondary_request_uses_clean_secondary_model_and_full_base_path(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        monkeypatch.setenv("SECONDARY_LLM_BASE_URL", '  "https://api.groq.com/openai/v1/"  ')
+        monkeypatch.setenv("SECONDARY_LLM_API_KEY", "  'secondary-secret'  ")
+        monkeypatch.setenv("SECONDARY_LLM_MODEL", ' "openai/gpt-oss-120b" ')
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = errors.ClientError(
+            429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        recorded = {}
+
+        def record_request(url, **kwargs):
+            recorded["url"] = url
+            recorded["json"] = kwargs["json"]
+            return _secondary_response()
+
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post", side_effect=record_request), \
+             patch("backend.app.llm.time.sleep"):
+            assert llm_mod.ask("fallback with distinct provider model", "primary-model") == "backup response"
+
+        assert recorded["url"] == "https://api.groq.com/openai/v1/chat/completions"
+        assert recorded["json"]["model"] == "openai/gpt-oss-120b"
+
     def test_secondary_is_off_unless_all_settings_are_present(self, tmp_path, monkeypatch):
         import backend.app.llm as llm_mod
 
@@ -418,6 +455,32 @@ class TestSecondaryProvider:
         assert "sensitive request body" not in str(exc_info.value)
         assert "primary-secret" not in caplog.text
         assert "secondary-secret" not in caplog.text
+
+    def test_secondary_http_error_reports_status_and_path_without_sensitive_data(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        _enable_secondary(monkeypatch)
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = errors.ClientError(
+            429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        request = httpx.Request("POST", "https://secondary.example/v1/chat/completions")
+        response = httpx.Response(404, request=request, text="private response body")
+        failure = httpx.HTTPStatusError("private request details", request=request, response=response)
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post", side_effect=failure), \
+             patch("backend.app.llm.time.sleep"):
+            with pytest.raises(RuntimeError) as exc_info:
+                llm_mod.ask("private prompt")
+
+        message = str(exc_info.value)
+        assert "HTTP 404" in message
+        assert "/v1/chat/completions" in message
+        assert "secondary-secret" not in message
+        assert "private response body" not in message
+        assert "private request details" not in message
 
     def test_cache_hash_includes_provider_and_model(self):
         import backend.app.llm as llm_mod
