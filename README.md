@@ -53,7 +53,7 @@ From the repository root, create and activate a Python 3.12 virtual environment,
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt -c constraints.txt
 ```
 
 Copy `.env.example` to `.env` and set the model and optional service settings. Fetch the guides and build the local index:
