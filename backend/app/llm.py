@@ -18,6 +18,8 @@ import json
 import os
 import re
 import time
+from contextvars import ContextVar
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -31,7 +33,10 @@ load_dotenv()
 # ── Configuration ────────────────────────────────────────────────────────────
 class ModelUnavailableError(RuntimeError):
     """Raised when the LLM service is unavailable, times out, or fails client/server checks."""
-    pass
+
+    def __init__(self, message: str, diagnostic: str = ""):
+        super().__init__(message)
+        self.diagnostic = diagnostic
 
 
 _DEFAULT_MODEL = os.getenv("LLM_MODEL", "gemini-1.5-flash")
@@ -39,6 +44,52 @@ _CACHE_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "cache")
 
 _TIMEOUT_MS = 30_000   # 30 seconds in milliseconds
 _MAX_RETRIES = 2       # number of retry attempts after the first failure
+_LAST_CALL_DIAGNOSTICS: ContextVar[list[dict[str, Any]]] = ContextVar(
+    "last_call_diagnostics", default=[]
+)
+_LAST_MODEL_TEXT: ContextVar[str | None] = ContextVar("last_model_text", default=None)
+
+
+def last_call_diagnostics() -> list[dict[str, Any]]:
+    return [dict(attempt) for attempt in _LAST_CALL_DIAGNOSTICS.get()]
+
+
+def reset_call_diagnostics() -> None:
+    _LAST_CALL_DIAGNOSTICS.set([])
+    _LAST_MODEL_TEXT.set(None)
+
+
+def last_model_text() -> str | None:
+    return _LAST_MODEL_TEXT.get()
+
+
+def mark_last_call_outcome(outcome: str) -> str:
+    attempts = last_call_diagnostics()
+    if attempts:
+        attempts[-1]["outcome"] = outcome
+        _LAST_CALL_DIAGNOSTICS.set(attempts)
+    return format_call_diagnostics(attempts)
+
+
+def format_call_diagnostics(attempts: list[dict[str, Any]] | None = None) -> str:
+    attempts = attempts if attempts is not None else last_call_diagnostics()
+    if not attempts:
+        return "No model provider call was made."
+    return "; ".join(
+        f"{item['provider']} {item['outcome']} ({item['seconds']:.2f} seconds)"
+        for item in attempts
+    )
+
+
+def _record_attempt(
+    attempts: list[dict[str, Any]], provider: str, outcome: str, started: float
+) -> None:
+    attempts.append({
+        "provider": provider,
+        "outcome": outcome,
+        "seconds": max(0.0, time.perf_counter() - started),
+    })
+    _LAST_CALL_DIAGNOSTICS.set(attempts)
 
 
 def _cache_path(key: str) -> str:
@@ -204,11 +255,24 @@ def _save_response(path: str, provider: str, model: str, prompt: str, text: str,
         )
 
 
-def _try_secondary(prompt: str, primary_model: str) -> tuple[str, str, str] | None:
+def _exception_outcome(exc: Exception, request_path: str | None = None) -> str:
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)) or "timeout" in type(exc).__name__.lower():
+        return "timeout"
+    status = _get_status_code(exc)
+    if status is not None:
+        path = request_path or _get_request_path(exc, "")
+        return f"HTTP {status} at {path}"
+    return "request failed"
+
+
+def _try_secondary(
+    prompt: str, primary_model: str, attempts: list[dict[str, Any]]
+) -> tuple[str, str, str] | None:
     config = _secondary_config()
     if config is None:
         return None
     base_url, api_key, model = config
+    hostname = urlsplit(base_url).hostname or "secondary provider"
     key = _hash(prompt, model, "openai-compatible")
     path = _cache_path(key)
     if os.path.exists(path):
@@ -222,14 +286,29 @@ def _try_secondary(prompt: str, primary_model: str) -> tuple[str, str, str] | No
     except ModelCallLimitReached:
         raise
     except Exception as exc:
-        status = _get_status_code(exc)
-        suffix = f" (HTTP {status})" if status else ""
-        request_path = _get_request_path(exc, base_url)
-        raise ModelUnavailableError(
-            f"Both model providers failed; secondary provider request failed{suffix} at {request_path}."
-        ) from None
+        _record_attempt(
+            attempts, f"Secondary ({hostname})", _exception_outcome(exc, _get_request_path(exc, base_url)), started
+        )
+        return None
+    if not isinstance(text, str) or not text.strip():
+        _record_attempt(attempts, f"Secondary ({hostname})", "empty response", started)
+        _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+        return None
+    _record_attempt(attempts, f"Secondary ({hostname})", "success", started)
+    _LAST_MODEL_TEXT.set(text)
     _save_response(path, "openai-compatible", model, prompt, text, time.perf_counter() - started)
     return text, path, model
+
+
+def _secondary_failure_message(
+    attempts: list[dict[str, Any]], secondary_config: tuple[str, str, str]
+) -> str:
+    base_url = secondary_config[0]
+    outcome = attempts[-1]["outcome"] if attempts else "request failed"
+    status_match = re.match(r"HTTP (\d+)(?: at (.*))?$", outcome)
+    suffix = f" (HTTP {status_match.group(1)})" if status_match else ""
+    request_path = status_match.group(2) if status_match and status_match.group(2) else _get_request_path(Exception(), base_url)
+    return f"Both model providers failed; secondary provider request failed{suffix} at {request_path}."
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -252,6 +331,9 @@ def ask(prompt: str, model: str | None = None) -> str:
     Raises:
         RuntimeError: If LLM_API_KEY is not set, if client error occurs, or if retries fail.
     """
+    attempts: list[dict[str, Any]] = []
+    _LAST_CALL_DIAGNOSTICS.set(attempts)
+    _LAST_MODEL_TEXT.set(None)
     api_key = os.getenv("LLM_API_KEY")
     if not api_key:
         raise RuntimeError("LLM_API_KEY environment variable is not set.")
@@ -272,54 +354,82 @@ def ask(prompt: str, model: str | None = None) -> str:
     if cached_path is not None and os.path.exists(cached_path):
         print("cache hit")
         with open(cached_path, encoding="utf-8") as f:
-            return json.load(f)["response"]
+            text = json.load(f)["response"]
+        _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+        attempts.append({"provider": "Cache", "outcome": "cached response", "seconds": 0.0})
+        return text
 
     # ── Live call with retries ─────────────────────────────────────────────
     text: str | None = None
     elapsed: float = 0.0
 
     for attempt in range(1, _MAX_RETRIES + 2):   # attempts: 1, 2, 3
+        t0 = time.perf_counter()
         try:
-            t0 = time.perf_counter()
             record_model_call()
             text = _call_api(prompt, chosen_model, api_key)
             elapsed = time.perf_counter() - t0
+            if not isinstance(text, str) or not text.strip():
+                _record_attempt(attempts, "Gemini", "empty response", t0)
+                _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+                raise ModelUnavailableError(
+                    "Gemini returned an empty response.", format_call_diagnostics(attempts)
+                )
+            _record_attempt(attempts, "Gemini", "success", t0)
+            _LAST_MODEL_TEXT.set(text)
             break
         except Exception as exc:
             if isinstance(exc, ModelCallLimitReached):
                 raise
+            if isinstance(exc, ModelUnavailableError) and "empty response" in str(exc).lower():
+                raise
+            primary_path = f"/v1beta/models/{chosen_model}:generateContent"
+            _record_attempt(attempts, "Gemini", _exception_outcome(exc, primary_path), t0)
             # 1. 4xx Client errors: do NOT retry, raise immediately
             if _is_client_error(exc):
                 code = _get_status_code(exc) or "4xx"
                 status_text = _get_status_text(exc)
                 if code == 429:
-                    fallback = _try_secondary(prompt, chosen_model)
+                    fallback = _try_secondary(prompt, chosen_model, attempts)
                     if fallback is not None:
                         return fallback[0]
                     delay = _extract_retry_delay(exc)
                     delay_msg = f" Retry delay: {delay}." if delay else " Retry delay not specified."
+                    if secondary is not None:
+                        message = _secondary_failure_message(attempts, secondary)
+                    else:
+                        message = f"Gemini API client error: status {code} ({status_text}).{delay_msg}"
                     raise ModelUnavailableError(
-                        f"Gemini API client error: status {code} ({status_text}).{delay_msg}"
+                        message,
+                        format_call_diagnostics(attempts),
                     ) from None
                 raise ModelUnavailableError(
-                    f"Gemini API client error: status {code} ({status_text})."
+                    f"Gemini API client error: status {code} ({status_text}).",
+                    format_call_diagnostics(attempts),
                 ) from None
 
             # 2. Check if error is retryable (timeout or 5xx server error)
             if not _is_retryable_error(exc):
-                raise ModelUnavailableError("Gemini API error (non-retryable).") from None
+                raise ModelUnavailableError(
+                    "Gemini API error (non-retryable).", format_call_diagnostics(attempts)
+                ) from None
 
             # 3. Retryable error (timeout or 5xx): retry up to _MAX_RETRIES
             if attempt <= _MAX_RETRIES:
                 time.sleep(attempt)
             else:
-                fallback = _try_secondary(prompt, chosen_model)
+                fallback = _try_secondary(prompt, chosen_model, attempts)
                 if fallback is not None:
                     return fallback[0]
-                code = _get_status_code(exc)
-                status = f" HTTP {code}." if code else "."
+                if secondary is not None:
+                    message = _secondary_failure_message(attempts, secondary)
+                else:
+                    code = _get_status_code(exc)
+                    status = f" HTTP {code}." if code else "."
+                    message = f"Gemini API call failed after {_MAX_RETRIES + 1} attempts.{status}"
                 raise ModelUnavailableError(
-                    f"Gemini API call failed after {_MAX_RETRIES + 1} attempts.{status}"
+                    message,
+                    format_call_diagnostics(attempts),
                 ) from None
 
     _save_response(path, "gemini", chosen_model, prompt, text, elapsed)

@@ -233,10 +233,20 @@ def test_plan_stream_reports_model_unavailable(tmp_path, monkeypatch):
     assert "upstream 503" not in response.text
 
 
-def test_plan_stream_reports_model_unavailable_when_draft_cannot_be_created(tmp_path, monkeypatch):
+def test_plan_stream_reports_model_unavailable_when_draft_cannot_be_created(tmp_path, monkeypatch, caplog):
+    from backend.app import llm
+
     monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
     headers = _auth_headers(tmp_path, monkeypatch)
-    with patch("backend.app.graph.nodes.ask", return_value="not valid json at all"), \
+
+    def invalid_json(prompt):
+        llm._LAST_CALL_DIAGNOSTICS.set([
+            {"provider": "Gemini", "outcome": "success", "seconds": 2.5}
+        ])
+        llm._LAST_MODEL_TEXT.set("not valid json at all")
+        return "not valid json at all"
+
+    with patch("backend.app.graph.nodes.ask", side_effect=invalid_json), \
          patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
          patch("backend.app.graph.nodes.load_costs", return_value=CITY_COSTS), \
          patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
@@ -247,6 +257,8 @@ def test_plan_stream_reports_model_unavailable_when_draft_cannot_be_created(tmp_
         "message": "The planning model was unable to generate an itinerary. Please retry.",
         "retryable": True,
     })
+    assert "Gemini invalid JSON (2.50 seconds)" in caplog.text
+    assert "not valid json at all" not in caplog.text
 
 
 def test_plan_stream_reports_quota_reached_during_stream(tmp_path, monkeypatch):

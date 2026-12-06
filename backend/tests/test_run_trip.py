@@ -1,6 +1,7 @@
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts.run_trip import build_parser, run_trip
@@ -34,6 +35,7 @@ def test_arguments_default_to_offline_and_parse_trip_options():
     assert args.interests == "history, food"
     assert args.style == "packed"
     assert args.start_date == "2026-12-01"
+    assert args.debug_save is False
 
 
 def test_script_help_works_from_another_working_directory(tmp_path):
@@ -94,3 +96,26 @@ def test_offline_fake_also_handles_revision_prompts():
     assert result["draft"]["days"][0]["stops"][0]["name"] == "Amber Fort"
     assert result["draft"]["days"][0]["stops"][0]["kind"] == "sight"
     assert result["unresolved"]
+
+
+def test_no_draft_prints_reason_and_debug_save_prints_only_path(tmp_path, monkeypatch):
+    args = build_parser().parse_args([
+        "--city", "Goa", "--days", "2", "--budget", "5000",
+        "--interests", "beach", "--live", "--debug-save",
+    ])
+    monkeypatch.setattr("scripts.run_trip.PROJECT_ROOT", tmp_path)
+    graph_result = {
+        "draft": None,
+        "draft_error": "Gemini timeout (30.00 seconds)",
+        "debug_raw_response": "not json",
+        "checks": [], "revisions": 0, "unresolved": [],
+    }
+    lines = []
+    with patch("scripts.run_trip.planning_graph", SimpleNamespace(invoke=lambda state: graph_result)), \
+         patch("scripts.run_trip.real_ask", side_effect=AssertionError("unexpected model call")):
+        run_trip(args, output=lines.append)
+
+    assert "Why: Gemini timeout (30.00 seconds)" in lines
+    saved_path = next(line for line in lines if line.startswith("cache/debug/"))
+    assert (tmp_path / saved_path).read_text(encoding="utf-8") == "not json"
+    assert all("not json" not in line for line in lines)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -32,12 +32,14 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--live", dest="offline", action="store_false", help="Use the real model and spend model quota")
     parser.set_defaults(offline=True)
     parser.add_argument("--no-weather", action="store_true", help="Skip the optional weather lookup")
+    parser.add_argument("--debug-save", action="store_true", help="Save raw model text when a response cannot be parsed")
     return parser
 
 
 def _print_result(
     state: dict[str, Any], elapsed: float, real_model_calls: int,
     output: Callable[..., Any] = print,
+    debug_save: bool = False,
 ) -> None:
     draft = state.get("draft")
     if draft:
@@ -62,6 +64,15 @@ def _print_result(
                     output("    UNVERIFIED")
     else:
         output("No itinerary was produced.")
+        output(f"Why: {state.get('draft_error') or 'The planning graph ended without a draft.'}")
+        raw_response = state.get("debug_raw_response")
+        if debug_save and isinstance(raw_response, str):
+            debug_dir = PROJECT_ROOT / "cache" / "debug"
+            debug_dir.mkdir(parents=True, exist_ok=True)
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            debug_path = debug_dir / f"{timestamp}.txt"
+            debug_path.write_text(raw_response, encoding="utf-8")
+            output(debug_path.relative_to(PROJECT_ROOT).as_posix())
     output("Costs are estimates.")
     for check in state.get("checks", []):
         label = "PASS" if check.get("passed") else "FAIL"
@@ -125,13 +136,14 @@ def run_trip(
             "checks": [],
             "unresolved": [],
             "fake_model": fake_model if args.offline else None,
+            "debug_save": bool(getattr(args, "debug_save", False)),
         }
         result = planning_graph.invoke(initial_state)
     finally:
         nodes.get_weather = original_weather
         nodes.ask = original_ask
     elapsed = time.perf_counter() - started
-    _print_result(result, elapsed, real_model_calls, output)
+    _print_result(result, elapsed, real_model_calls, output, bool(getattr(args, "debug_save", False)))
     return result
 
 

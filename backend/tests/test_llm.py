@@ -230,6 +230,58 @@ class TestRetryableErrors:
         assert "500" in err_msg
         assert mock_client.models.generate_content.call_count == 3
         assert mock_sleep.call_count == 2
+        assert "Gemini HTTP 500 at /v1beta/models/gemini-1.5-flash:generateContent" in exc_info.value.diagnostic
+        assert "seconds" in exc_info.value.diagnostic
+
+    def test_timeout_diagnostic_without_secondary(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = httpx.ReadTimeout("private prompt body")
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.time.sleep"):
+            with pytest.raises(RuntimeError) as exc_info:
+                llm_mod.ask("private prompt body")
+
+        assert "timeout" in exc_info.value.diagnostic
+        assert "private prompt body" not in exc_info.value.diagnostic
+        assert client.models.generate_content.call_count == 3
+
+    def test_429_diagnostic_includes_secondary_outcome(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "test-key")
+        _enable_secondary(monkeypatch)
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        client.models.generate_content.side_effect = errors.ClientError(
+            429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        with patch("backend.app.llm.genai.Client", return_value=client), \
+             patch("backend.app.llm.httpx.post", return_value=_secondary_response()), \
+             patch("backend.app.llm.time.sleep"):
+            llm_mod.ask("safe request")
+
+        diagnostic = llm_mod.format_call_diagnostics()
+        assert "Gemini HTTP 429" in diagnostic
+        assert "Secondary (secondary.example) success" in diagnostic
+        assert "seconds" in diagnostic
+
+    def test_empty_response_has_safe_diagnostic(self, tmp_path, monkeypatch):
+        import backend.app.llm as llm_mod
+
+        monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
+        client = MagicMock()
+        response = MagicMock()
+        response.text = ""
+        client.models.generate_content.return_value = response
+        with patch("backend.app.llm.genai.Client", return_value=client):
+            with pytest.raises(RuntimeError) as exc_info:
+                llm_mod.ask("safe request")
+        assert "Gemini empty response" in exc_info.value.diagnostic
 
 
 class TestNonRetryableClientErrors:
@@ -300,6 +352,7 @@ class TestNonRetryableClientErrors:
         assert "429" in err_msg
         assert "RESOURCE_EXHAUSTED" in err_msg
         assert "23.45s" in err_msg
+        assert "Gemini HTTP 429" in exc_info.value.diagnostic
         # Must NOT retry
         assert mock_client.models.generate_content.call_count == 1
         mock_sleep.assert_not_called()
@@ -328,6 +381,7 @@ class TestNonRetryableClientErrors:
         err_msg = str(exc_info.value)
         assert "429" in err_msg
         assert "15" in err_msg
+        assert "Gemini HTTP 429" in exc_info.value.diagnostic
         assert mock_client.models.generate_content.call_count == 1
         mock_sleep.assert_not_called()
 
@@ -433,6 +487,9 @@ class TestSecondaryProvider:
         assert post.call_args.args[0] == "https://secondary.example/v1/chat/completions"
         assert post.call_args.kwargs["timeout"] == 30.0
         assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer secondary-secret"
+        diagnostic = llm_mod.format_call_diagnostics()
+        assert "Gemini HTTP" in diagnostic
+        assert "Secondary (secondary.example) success" in diagnostic
 
     def test_both_providers_fail_without_exposing_keys_or_bodies(self, tmp_path, monkeypatch, caplog):
         import backend.app.llm as llm_mod
@@ -478,6 +535,7 @@ class TestSecondaryProvider:
         message = str(exc_info.value)
         assert "HTTP 404" in message
         assert "/v1/chat/completions" in message
+        assert "/v1/chat/completions" in exc_info.value.diagnostic
         assert "secondary-secret" not in message
         assert "private response body" not in message
         assert "private request details" not in message

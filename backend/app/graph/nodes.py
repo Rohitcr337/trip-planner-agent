@@ -18,7 +18,14 @@ from backend.app.costs import load_costs
 from backend.app.fake_model import excerpt_for_stop
 from backend.app.graph.state import TripState
 from backend.app.itinerary import Itinerary, Source, build_draft_prompt, kind_from_section
-from backend.app.llm import ask
+from backend.app.llm import (
+    ModelUnavailableError,
+    ask,
+    format_call_diagnostics,
+    last_model_text,
+    mark_last_call_outcome,
+    reset_call_diagnostics,
+)
 from backend.app.retrieve import INDEX_DIR, IndexMissingError, retrieve, retrieve_activity_passages
 from backend.app.schemas import TripRequest
 from backend.app.tools import geocode, get_weather
@@ -109,6 +116,7 @@ def intake(state: TripState) -> TripState:
 
     short_in = str(user_input)[:80]
 
+    reset_call_diagnostics()
     try:
         raw = _call_model(prompt, state)
         data = _extract_json(raw)
@@ -118,11 +126,27 @@ def intake(state: TripState) -> TripState:
         _log(node, short_in, str(result)[:80], elapsed)
         return {"request": result}
 
+    except ModelUnavailableError as exc:
+        reason = exc.diagnostic or "Model provider request failed."
+        result = {
+            "feedback": [reason],
+            "draft_error": reason,
+            "draft_failure_type": "provider",
+        }
+        if state.get("debug_save") and last_model_text() is not None:
+            result["debug_raw_response"] = last_model_text()
+        _log(node, short_in, f"feedback: {reason[:80]}", time.perf_counter() - t0)
+        return result
+
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
-        reason = str(exc)
+        diagnostic = mark_last_call_outcome("invalid JSON")
+        reason = f"Invalid model response ({diagnostic}): {type(exc).__name__}"
         elapsed = time.perf_counter() - t0
         _log(node, short_in, f"feedback: {reason[:80]}", elapsed)
-        return {"feedback": [reason]}
+        result = {"feedback": [reason], "draft_error": reason}
+        if state.get("debug_save") and last_model_text() is not None:
+            result["debug_raw_response"] = last_model_text()
+        return result
 
 
 def retrieve_node(state: TripState) -> TripState:
@@ -247,11 +271,28 @@ def draft_node(state: TripState) -> TripState:
         result["draft"] = validated
         _log("draft", request["destination"], f"{len(validated['days'])} days", time.perf_counter() - t0)
         return result
+    except ModelUnavailableError as exc:
+        result = dict(state)
+        result["draft"] = None
+        result["draft_error"] = exc.diagnostic or "Model provider request failed."
+        result["draft_failure_type"] = "provider"
+        result["feedback"] = [*state.get("feedback", []), result["draft_error"]]
+        if state.get("debug_save") and last_model_text() is not None:
+            result["debug_raw_response"] = last_model_text()
+        _log("draft", request["destination"], "provider failure", time.perf_counter() - t0)
+        return result
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         result = dict(state)
         result["draft"] = None
-        result["feedback"] = [*state.get("feedback", []), f"Draft could not be created: {exc}"]
-        _log("draft", request["destination"], "feedback", time.perf_counter() - t0)
+        diagnostic = mark_last_call_outcome("invalid JSON")
+        result["draft_error"] = f"Draft response was invalid JSON ({diagnostic})."
+        result["feedback"] = [
+            *state.get("feedback", []),
+            f"Draft could not be created: invalid JSON ({diagnostic}).",
+        ]
+        if state.get("debug_save") and last_model_text() is not None:
+            result["debug_raw_response"] = last_model_text()
+        _log("draft", request["destination"], "invalid JSON", time.perf_counter() - t0)
         return result
 
 
@@ -330,6 +371,7 @@ def _create_draft(
     previous_draft: dict | None = None,
 ) -> dict:
     """Ask for an itinerary and return its validated, source-enriched form."""
+    reset_call_diagnostics()
     raw = _call_model(build_draft_prompt(state, feedback, previous_draft), state)
     return _parse_and_validate_draft(raw, state)
 

@@ -39,3 +39,11 @@ class TripState(TypedDict):
 
     # Optional request-local deterministic responder used by offline runs.
     fake_model: Any | None
+
+    # Safe, provider-only explanation when model output cannot produce a draft.
+    draft_error: str | None
+    draft_failure_type: str | None
+
+    # CLI-only switch and captured response for explicit failed-parse debugging.
+    debug_save: bool
+    debug_raw_response: str | None

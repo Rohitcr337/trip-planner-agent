@@ -265,10 +265,16 @@ def _planning_event_stream(
         updates = planning_graph.stream(initial_state, stream_mode="updates")
         yield from _stream_updates(updates, current, previous)
         if current.get("draft") is None:
-            logger.warning("Planning failed: draft itinerary could not be created")
+            why = current.get("draft_error") or "No itinerary draft was returned by the planning graph."
+            logger.warning("Planning ended without a draft: %s", why)
+            message = (
+                "The planning model is temporarily unavailable. Please retry."
+                if current.get("draft_failure_type") == "provider"
+                else "The planning model was unable to generate an itinerary. Please retry."
+            )
             yield _event("error", {
                 "code": "model_unavailable",
-                "message": "The planning model was unable to generate an itinerary. Please retry.",
+                "message": message,
                 "retryable": True,
             })
             return
@@ -316,8 +322,8 @@ def _planning_event_stream(
             "message": "The travel guide index is not available. Please try again later.",
             "retryable": False,
         })
-    except ModelUnavailableError:
-        logger.exception("Model service unavailable")
+    except ModelUnavailableError as exc:
+        logger.warning("Planning model failed: %s", exc.diagnostic or str(exc))
         yield _event("error", {
             "code": "model_unavailable",
             "message": "The planning model is temporarily unavailable. Please retry.",

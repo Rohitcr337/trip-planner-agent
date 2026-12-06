@@ -126,6 +126,24 @@ def test_invalid_json_sets_feedback_without_crashing():
     assert "Draft could not be created:" in result["feedback"][0]
 
 
+def test_invalid_json_retains_safe_provider_diagnostic_and_debug_text():
+    import backend.app.llm as llm_mod
+
+    def invalid_reply(prompt):
+        llm_mod._LAST_CALL_DIAGNOSTICS.set([
+            {"provider": "Gemini", "outcome": "success", "seconds": 1.25}
+        ])
+        llm_mod._LAST_MODEL_TEXT.set("not valid JSON response")
+        return "not valid JSON response"
+
+    with patch("backend.app.graph.nodes.ask", side_effect=invalid_reply):
+        result = draft_node(_state(debug_save=True))
+
+    assert result["draft"] is None
+    assert "Gemini invalid JSON (1.25 seconds)" in result["draft_error"]
+    assert result["debug_raw_response"] == "not valid JSON response"
+
+
 def test_draft_skips_without_request():
     with patch("backend.app.graph.nodes.ask") as mocked:
         result = draft_node(_state(request=None))
