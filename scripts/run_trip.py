@@ -17,6 +17,7 @@ from backend.app.graph.build import planning_graph
 from backend.app.graph.state import TripState
 from backend.app.fake_model import create_fake_model
 from backend.app.llm import ask as real_ask
+from backend.app.schemas import TripRequest
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.set_defaults(offline=True)
     parser.add_argument("--no-weather", action="store_true", help="Skip the optional weather lookup")
     parser.add_argument("--debug-save", action="store_true", help="Save raw model text when a response cannot be parsed")
+    parser.add_argument("--no-cache", action="store_true", help="Do not read or write model response cache")
     return parser
 
 
@@ -104,16 +106,19 @@ def run_trip(
     }
     if not request["interests"]:
         raise ValueError("--interests must contain at least one item")
+    request = TripRequest.model_validate(request).model_dump(mode="json")
 
     original_weather = nodes.get_weather
     original_ask = nodes.ask
     real_model_calls = 0
     fake_model = create_fake_model(request)
 
-    def counted_model(prompt: str) -> str:
+    def counted_model(prompt: str, **ask_options: Any) -> str:
         nonlocal real_model_calls
         real_model_calls += 1
-        return (model_call or real_ask)(prompt)
+        if model_call is not None:
+            return model_call(prompt)
+        return real_ask(prompt, **ask_options)
 
     if not args.offline:
         nodes.ask = counted_model
@@ -127,7 +132,7 @@ def run_trip(
             output("Warning: live mode calls the real model and spends model quota.")
         initial_state: TripState = {
             "user_input": {"raw": f"{args.days} days in {args.city}; interests: {', '.join(request['interests'])}"},
-            "request": None,
+            "request": request,
             "passages": [],
             "live_data": {},
             "draft": None,
@@ -137,6 +142,7 @@ def run_trip(
             "unresolved": [],
             "fake_model": fake_model if args.offline else None,
             "debug_save": bool(getattr(args, "debug_save", False)),
+            "no_cache": bool(getattr(args, "no_cache", False)),
         }
         result = planning_graph.invoke(initial_state)
     finally:

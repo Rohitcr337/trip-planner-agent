@@ -239,7 +239,7 @@ def test_plan_stream_reports_model_unavailable_when_draft_cannot_be_created(tmp_
     monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
     headers = _auth_headers(tmp_path, monkeypatch)
 
-    def invalid_json(prompt):
+    def invalid_json(prompt, **kwargs):
         llm._LAST_CALL_DIAGNOSTICS.set([
             {"provider": "Gemini", "outcome": "success", "seconds": 2.5}
         ])

@@ -148,10 +148,105 @@ class TestCacheMiss:
             second = llm_mod.ask(prompt, model)
 
         assert first == second == "once"
-        # generate_content called exactly once (second call hits cache)
         mock_client.models.generate_content.assert_called_once()
 
 
+def test_deferred_cache_waits_for_validation_and_can_be_discarded(tmp_path, monkeypatch):
+    import backend.app.llm as llm_mod
+
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_CACHE_DISABLED", "0")
+    cache_dir = tmp_path / "responses"
+    monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(cache_dir))
+    client = MagicMock()
+    response = MagicMock()
+    response.text = "candidate response"
+    client.models.generate_content.return_value = response
+    with patch("backend.app.llm.genai.Client", return_value=client):
+        assert llm_mod.ask("deferred", defer_cache=True) == "candidate response"
+        assert list(cache_dir.glob("*.json")) == []
+        llm_mod.discard_response_cache()
+        assert list(cache_dir.glob("*.json")) == []
+
+        assert llm_mod.ask("deferred", defer_cache=True) == "candidate response"
+        llm_mod.commit_response_cache()
+
+    assert len(list(cache_dir.glob("*.json"))) == 1
+
+
+def test_cache_disabled_environment_skips_reads_and_writes(tmp_path, monkeypatch):
+    import backend.app.llm as llm_mod
+
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_CACHE_DISABLED", "1")
+    cache_dir = tmp_path / "responses"
+    monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(cache_dir))
+    client = MagicMock()
+    client.models.generate_content.side_effect = [
+        MagicMock(text="first response"),
+        MagicMock(text="second response"),
+    ]
+    with patch("backend.app.llm.genai.Client", return_value=client):
+        assert llm_mod.ask("no cache") == "first response"
+        assert llm_mod.ask("no cache") == "second response"
+
+    assert client.models.generate_content.call_count == 2
+    assert list(cache_dir.glob("*.json")) == []
+
+
+def test_invalid_intake_response_is_not_cached_and_next_call_is_fresh(tmp_path, monkeypatch):
+    import backend.app.llm as llm_mod
+    from backend.app.graph.nodes import intake
+
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_CACHE_DISABLED", "0")
+    cache_dir = tmp_path / "responses"
+    monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(cache_dir))
+    invalid = json.dumps({
+        "destination": "Goa", "days": 2, "budget": None,
+        "interests": ["beach"], "style": "relaxed",
+    })
+    valid = json.dumps({
+        "destination": "Goa", "days": 2, "budget": 5000,
+        "interests": ["beach"], "style": "relaxed",
+    })
+    client = MagicMock()
+    client.models.generate_content.side_effect = [MagicMock(text=invalid), MagicMock(text=valid)]
+
+    with patch("backend.app.llm.genai.Client", return_value=client):
+        first = intake({"user_input": {"raw": "2 days in Goa"}})
+        assert "request" not in first
+        assert list(cache_dir.glob("*.json")) == []
+        second = intake({"user_input": {"raw": "2 days in Goa"}})
+
+    assert second["request"]["budget"] == 5000
+    assert client.models.generate_content.call_count == 2
+    assert len(list(cache_dir.glob("*.json"))) == 1
+
+
+def test_invalid_secondary_intake_response_is_not_cached(tmp_path, monkeypatch):
+    import backend.app.llm as llm_mod
+    from backend.app.graph.nodes import intake
+
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_CACHE_DISABLED", "0")
+    _enable_secondary(monkeypatch)
+    cache_dir = tmp_path / "responses"
+    monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(cache_dir))
+    primary = MagicMock()
+    primary.models.generate_content.side_effect = errors.ClientError(
+        429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+    )
+    secondary = MagicMock()
+    secondary.raise_for_status.return_value = None
+    secondary.json.return_value = {"choices": [{"message": {"content": "not json"}}]}
+
+    with patch("backend.app.llm.genai.Client", return_value=primary), \
+         patch("backend.app.llm.httpx.post", return_value=secondary):
+        result = intake({"user_input": {"raw": "2 days in Goa"}})
+
+    assert "request" not in result
+    assert list(cache_dir.glob("*.json")) == []
 class TestRetryableErrors:
     def test_retries_on_timeout_and_succeeds(self, tmp_path, monkeypatch):
         """Should retry on timeout errors and succeed if a later attempt passes."""

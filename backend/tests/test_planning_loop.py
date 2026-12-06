@@ -57,7 +57,7 @@ def test_plan_passes_without_revision():
 
 def test_failure_then_passes_after_one_revision_and_prompt_has_feedback():
     prompts = []
-    def answer(prompt):
+    def answer(prompt, **kwargs):
         prompts.append(prompt)
         if len(prompts) == 1:
             return INTAKE
@@ -103,7 +103,7 @@ def test_avoid_check_flags_draft_and_revision_prompt_requests_removal():
     intake = json.dumps(request)
     prompts = []
 
-    def answer(prompt):
+    def answer(prompt, **kwargs):
         prompts.append(prompt)
         if len(prompts) == 1:
             return intake

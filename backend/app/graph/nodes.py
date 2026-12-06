@@ -21,6 +21,8 @@ from backend.app.itinerary import Itinerary, Source, build_draft_prompt, kind_fr
 from backend.app.llm import (
     ModelUnavailableError,
     ask,
+    commit_response_cache,
+    discard_response_cache,
     format_call_diagnostics,
     last_model_text,
     mark_last_call_outcome,
@@ -36,7 +38,13 @@ DRAFT_PASSAGE_K = 8
 
 def _call_model(prompt: str, state: TripState) -> str:
     fake_model = state.get("fake_model")
-    return fake_model(prompt) if fake_model is not None else ask(prompt)
+    if fake_model is not None:
+        return fake_model(prompt)
+    return ask(
+        prompt,
+        defer_cache=True,
+        cache_enabled=not bool(state.get("no_cache")),
+    )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -121,12 +129,14 @@ def intake(state: TripState) -> TripState:
         raw = _call_model(prompt, state)
         data = _extract_json(raw)
         req = TripRequest.model_validate(data)
+        commit_response_cache()
         result = req.model_dump()
         elapsed = time.perf_counter() - t0
         _log(node, short_in, str(result)[:80], elapsed)
         return {"request": result}
 
     except ModelUnavailableError as exc:
+        discard_response_cache()
         reason = exc.diagnostic or "Model provider request failed."
         result = {
             "feedback": [reason],
@@ -139,6 +149,7 @@ def intake(state: TripState) -> TripState:
         return result
 
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        discard_response_cache()
         diagnostic = mark_last_call_outcome("invalid JSON")
         reason = f"Invalid model response ({diagnostic}): {type(exc).__name__}"
         elapsed = time.perf_counter() - t0
@@ -272,6 +283,7 @@ def draft_node(state: TripState) -> TripState:
         _log("draft", request["destination"], f"{len(validated['days'])} days", time.perf_counter() - t0)
         return result
     except ModelUnavailableError as exc:
+        discard_response_cache()
         result = dict(state)
         result["draft"] = None
         result["draft_error"] = exc.diagnostic or "Model provider request failed."
@@ -373,7 +385,13 @@ def _create_draft(
     """Ask for an itinerary and return its validated, source-enriched form."""
     reset_call_diagnostics()
     raw = _call_model(build_draft_prompt(state, feedback, previous_draft), state)
-    return _parse_and_validate_draft(raw, state)
+    try:
+        validated = _parse_and_validate_draft(raw, state)
+    except Exception:
+        discard_response_cache()
+        raise
+    commit_response_cache()
+    return validated
 
 
 def check_node(state: TripState) -> TripState:
@@ -400,6 +418,7 @@ def revise_node(state: TripState) -> TripState:
         result["draft"] = _create_draft(state, state.get("feedback", []), previous)
         _log("revise", str(state.get("revisions", 0)), "draft updated", time.perf_counter() - t0)
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        discard_response_cache()
         result["draft"] = previous
         result["feedback"] = [*state.get("feedback", []), f"Revision could not be parsed; previous draft retained: {exc}"]
         _log("revise", str(state.get("revisions", 0)), "previous draft retained", time.perf_counter() - t0)

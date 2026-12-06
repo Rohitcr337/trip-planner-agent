@@ -47,3 +47,6 @@ class TripState(TypedDict):
     # CLI-only switch and captured response for explicit failed-parse debugging.
     debug_save: bool
     debug_raw_response: str | None
+
+    # Disable model response caching for the current command-line run.
+    no_cache: bool

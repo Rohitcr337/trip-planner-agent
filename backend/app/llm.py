@@ -48,6 +48,10 @@ _LAST_CALL_DIAGNOSTICS: ContextVar[list[dict[str, Any]]] = ContextVar(
     "last_call_diagnostics", default=[]
 )
 _LAST_MODEL_TEXT: ContextVar[str | None] = ContextVar("last_model_text", default=None)
+_PENDING_CACHE_ENTRY: ContextVar[dict[str, Any] | None] = ContextVar(
+    "pending_cache_entry", default=None
+)
+_LAST_CACHE_HIT_PATH: ContextVar[str | None] = ContextVar("last_cache_hit_path", default=None)
 
 
 def last_call_diagnostics() -> list[dict[str, Any]]:
@@ -57,6 +61,27 @@ def last_call_diagnostics() -> list[dict[str, Any]]:
 def reset_call_diagnostics() -> None:
     _LAST_CALL_DIAGNOSTICS.set([])
     _LAST_MODEL_TEXT.set(None)
+    _PENDING_CACHE_ENTRY.set(None)
+    _LAST_CACHE_HIT_PATH.set(None)
+
+
+def commit_response_cache() -> None:
+    entry = _PENDING_CACHE_ENTRY.get()
+    if entry is not None:
+        _save_response(**entry)
+    _PENDING_CACHE_ENTRY.set(None)
+    _LAST_CACHE_HIT_PATH.set(None)
+
+
+def discard_response_cache() -> None:
+    cached_path = _LAST_CACHE_HIT_PATH.get()
+    if cached_path and os.path.exists(cached_path):
+        try:
+            os.remove(cached_path)
+        except OSError:
+            pass
+    _PENDING_CACHE_ENTRY.set(None)
+    _LAST_CACHE_HIT_PATH.set(None)
 
 
 def last_model_text() -> str | None:
@@ -266,7 +291,12 @@ def _exception_outcome(exc: Exception, request_path: str | None = None) -> str:
 
 
 def _try_secondary(
-    prompt: str, primary_model: str, attempts: list[dict[str, Any]]
+    prompt: str,
+    primary_model: str,
+    attempts: list[dict[str, Any]],
+    *,
+    defer_cache: bool = False,
+    cache_enabled: bool = True,
 ) -> tuple[str, str, str] | None:
     config = _secondary_config()
     if config is None:
@@ -274,8 +304,8 @@ def _try_secondary(
     base_url, api_key, model = config
     hostname = urlsplit(base_url).hostname or "secondary provider"
     key = _hash(prompt, model, "openai-compatible")
-    path = _cache_path(key)
-    if os.path.exists(path):
+    path = _cache_path(key) if cache_enabled else ""
+    if cache_enabled and os.path.exists(path):
         print("cache hit")
         with open(path, encoding="utf-8") as f:
             return json.load(f)["response"], path, model
@@ -296,7 +326,19 @@ def _try_secondary(
         return None
     _record_attempt(attempts, f"Secondary ({hostname})", "success", started)
     _LAST_MODEL_TEXT.set(text)
-    _save_response(path, "openai-compatible", model, prompt, text, time.perf_counter() - started)
+    if cache_enabled:
+        entry = {
+            "path": path,
+            "provider": "openai-compatible",
+            "model": model,
+            "prompt": prompt,
+            "text": text,
+            "elapsed": time.perf_counter() - started,
+        }
+        if defer_cache:
+            _PENDING_CACHE_ENTRY.set(entry)
+        else:
+            _save_response(**entry)
     return text, path, model
 
 
@@ -313,7 +355,13 @@ def _secondary_failure_message(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def ask(prompt: str, model: str | None = None) -> str:
+def ask(
+    prompt: str,
+    model: str | None = None,
+    *,
+    defer_cache: bool = False,
+    cache_enabled: bool = True,
+) -> str:
     """
     Call the LLM and return the text response.
 
@@ -334,6 +382,9 @@ def ask(prompt: str, model: str | None = None) -> str:
     attempts: list[dict[str, Any]] = []
     _LAST_CALL_DIAGNOSTICS.set(attempts)
     _LAST_MODEL_TEXT.set(None)
+    _PENDING_CACHE_ENTRY.set(None)
+    _LAST_CACHE_HIT_PATH.set(None)
+    cache_enabled = cache_enabled and os.getenv("LLM_CACHE_DISABLED") != "1"
     api_key = os.getenv("LLM_API_KEY")
     if not api_key:
         raise RuntimeError("LLM_API_KEY environment variable is not set.")
@@ -341,21 +392,26 @@ def ask(prompt: str, model: str | None = None) -> str:
     chosen_model = model if model is not None else os.getenv("LLM_MODEL", _DEFAULT_MODEL)
 
     key = _hash(prompt, chosen_model, "gemini")
-    path = _cache_path(key)
+    path = _cache_path(key) if cache_enabled else ""
 
     secondary = _secondary_config()
     secondary_path = (
         _cache_path(_hash(prompt, secondary[2], "openai-compatible"))
-        if secondary is not None else None
+        if secondary is not None and cache_enabled else None
     )
 
     # ── Cache hit ─────────────────────────────────────────────────────────
-    cached_path = path if os.path.exists(path) else secondary_path
+    cached_path = (
+        path if cache_enabled and os.path.exists(path)
+        else secondary_path if secondary_path and os.path.exists(secondary_path)
+        else None
+    )
     if cached_path is not None and os.path.exists(cached_path):
         print("cache hit")
         with open(cached_path, encoding="utf-8") as f:
             text = json.load(f)["response"]
         _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+        _LAST_CACHE_HIT_PATH.set(cached_path)
         attempts.append({"provider": "Cache", "outcome": "cached response", "seconds": 0.0})
         return text
 
@@ -390,7 +446,10 @@ def ask(prompt: str, model: str | None = None) -> str:
                 code = _get_status_code(exc) or "4xx"
                 status_text = _get_status_text(exc)
                 if code == 429:
-                    fallback = _try_secondary(prompt, chosen_model, attempts)
+                    fallback = _try_secondary(
+                        prompt, chosen_model, attempts,
+                        defer_cache=defer_cache, cache_enabled=cache_enabled,
+                    )
                     if fallback is not None:
                         return fallback[0]
                     delay = _extract_retry_delay(exc)
@@ -418,7 +477,10 @@ def ask(prompt: str, model: str | None = None) -> str:
             if attempt <= _MAX_RETRIES:
                 time.sleep(attempt)
             else:
-                fallback = _try_secondary(prompt, chosen_model, attempts)
+                fallback = _try_secondary(
+                    prompt, chosen_model, attempts,
+                    defer_cache=defer_cache, cache_enabled=cache_enabled,
+                )
                 if fallback is not None:
                     return fallback[0]
                 if secondary is not None:
@@ -432,6 +494,18 @@ def ask(prompt: str, model: str | None = None) -> str:
                     format_call_diagnostics(attempts),
                 ) from None
 
-    _save_response(path, "gemini", chosen_model, prompt, text, elapsed)
+    if cache_enabled:
+        entry = {
+            "path": path,
+            "provider": "gemini",
+            "model": chosen_model,
+            "prompt": prompt,
+            "text": text,
+            "elapsed": elapsed,
+        }
+        if defer_cache:
+            _PENDING_CACHE_ENTRY.set(entry)
+        else:
+            _save_response(**entry)
 
     return text

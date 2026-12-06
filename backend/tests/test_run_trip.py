@@ -1,4 +1,5 @@
 import subprocess
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,6 +37,7 @@ def test_arguments_default_to_offline_and_parse_trip_options():
     assert args.style == "packed"
     assert args.start_date == "2026-12-01"
     assert args.debug_save is False
+    assert args.no_cache is False
 
 
 def test_script_help_works_from_another_working_directory(tmp_path):
@@ -119,3 +121,29 @@ def test_no_draft_prints_reason_and_debug_save_prints_only_path(tmp_path, monkey
     saved_path = next(line for line in lines if line.startswith("cache/debug/"))
     assert (tmp_path / saved_path).read_text(encoding="utf-8") == "not json"
     assert all("not json" not in line for line in lines)
+
+
+def test_live_runner_uses_structured_request_without_intake_model_call():
+    args = build_parser().parse_args([
+        "--city", "Jaipur", "--days", "1", "--budget", "5000",
+        "--interests", "history", "--live", "--no-weather", "--no-cache",
+    ])
+    model_response = json.dumps({
+        "city": "Jaipur", "total_est_cost_inr": 10, "assumptions": [],
+        "days": [{"day": 1, "date": None, "stops": [{
+            "name": "Amber Fort", "area": "Amer", "time_slot": "morning",
+            "duration_minutes": 90, "est_cost_inr": 10,
+            "notes": "Check current details.", "outdoor": False,
+            "passage_ids": [1],
+        }]}],
+    })
+    with patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
+         patch("backend.app.graph.nodes.load_costs", return_value=COSTS), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("scripts.run_trip.real_ask", return_value=model_response) as model:
+        result = run_trip(args, output=lambda line: None)
+
+    model.assert_called_once()
+    assert "Create a travel itinerary" in model.call_args.args[0]
+    assert "Parse the user's trip request" not in model.call_args.args[0]
+    assert result["draft"] is not None

@@ -129,7 +129,7 @@ def test_invalid_json_sets_feedback_without_crashing():
 def test_invalid_json_retains_safe_provider_diagnostic_and_debug_text():
     import backend.app.llm as llm_mod
 
-    def invalid_reply(prompt):
+    def invalid_reply(prompt, **kwargs):
         llm_mod._LAST_CALL_DIAGNOSTICS.set([
             {"provider": "Gemini", "outcome": "success", "seconds": 1.25}
         ])
