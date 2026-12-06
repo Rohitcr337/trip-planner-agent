@@ -8,8 +8,8 @@ persists the response, and returns it.
 
 All model calls in this project MUST go through ask().
 
-Timeout: 30 seconds per attempt.
-Retries: at most 2 retries on timeouts and 5xx server errors only.
+Timeout: configurable per attempt (60 seconds by default).
+Retries: at most 1 retry on timeouts and 2 retries on 5xx server errors.
          Client errors (4xx, including 400, 401, 403, 404, 429) are NOT retried
          and raise immediately with status and retry delay (for 429).
 """
@@ -42,8 +42,10 @@ class ModelUnavailableError(RuntimeError):
 _DEFAULT_MODEL = os.getenv("LLM_MODEL", "gemini-1.5-flash")
 _CACHE_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "cache")
 
-_TIMEOUT_MS = 30_000   # 30 seconds in milliseconds
 _MAX_RETRIES = 2       # number of retry attempts after the first failure
+DEFAULT_TIMEOUT_SECONDS = 60.0
+MIN_TIMEOUT_SECONDS = 5.0
+MAX_TIMEOUT_SECONDS = 180.0
 _LAST_CALL_DIAGNOSTICS: ContextVar[list[dict[str, Any]]] = ContextVar(
     "last_call_diagnostics", default=[]
 )
@@ -122,11 +124,51 @@ def _cache_path(key: str) -> str:
     return os.path.join(_CACHE_DIR, f"{key}.json")
 
 
-def _hash(prompt: str, model: str, provider: str = "gemini") -> str:
+def _hash(
+    prompt: str,
+    model: str,
+    provider: str = "gemini",
+    json_mode: bool = False,
+) -> str:
     payload = json.dumps(
-        {"provider": provider, "model": model, "prompt": prompt}, sort_keys=True
+        {
+            "provider": provider,
+            "model": model,
+            "prompt": prompt,
+            "json_mode": bool(json_mode),
+        },
+        sort_keys=True,
     )
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _timeout_seconds(name: str) -> float:
+    raw = _clean_env_value(os.getenv(name))
+    if not raw:
+        return DEFAULT_TIMEOUT_SECONDS
+    try:
+        seconds = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be between 5 and 180 seconds.") from exc
+    if not MIN_TIMEOUT_SECONDS <= seconds <= MAX_TIMEOUT_SECONDS:
+        raise ValueError(f"{name} must be between 5 and 180 seconds.")
+    return seconds
+
+
+def _secondary_tuning() -> dict[str, Any]:
+    effort = _clean_env_value(os.getenv("SECONDARY_LLM_REASONING_EFFORT")).lower()
+    if effort and effort not in {"low", "medium", "high"}:
+        raise ValueError("SECONDARY_LLM_REASONING_EFFORT must be low, medium, or high.")
+    raw_tokens = _clean_env_value(os.getenv("SECONDARY_LLM_MAX_TOKENS"))
+    max_tokens = None
+    if raw_tokens:
+        try:
+            max_tokens = int(raw_tokens)
+        except ValueError as exc:
+            raise ValueError("SECONDARY_LLM_MAX_TOKENS must be a positive integer.") from exc
+        if max_tokens <= 0:
+            raise ValueError("SECONDARY_LLM_MAX_TOKENS must be a positive integer.")
+    return {"reasoning_effort": effort or None, "max_tokens": max_tokens}
 
 
 def _get_status_code(exc: Exception) -> int | None:
@@ -210,36 +252,47 @@ def _is_client_error(exc: Exception) -> bool:
     return False
 
 
+def _is_timeout_error(exc: Exception) -> bool:
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return True
+    exc_str = str(exc).lower()
+    exc_type = type(exc).__name__.lower()
+    return "timeout" in exc_str or "timed out" in exc_str or "timeout" in exc_type
+
+
 def _is_retryable_error(exc: Exception) -> bool:
     """Retry only on timeouts and 5xx server errors."""
-    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+    if _is_timeout_error(exc):
         return True
     if isinstance(exc, errors.ServerError):
         return True
     code = _get_status_code(exc)
     if code is not None and 500 <= code < 600:
         return True
-    exc_str = str(exc).lower()
-    exc_type = type(exc).__name__.lower()
-    if "timeout" in exc_str or "timed out" in exc_str or "timeout" in exc_type:
-        return True
     return False
 
 
-def _call_api(prompt: str, model: str, api_key: str) -> str:
+def _call_api(
+    prompt: str,
+    model: str,
+    api_key: str,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    json_mode: bool = False,
+) -> str:
     """
     Make one attempt to call the Gemini API via google-genai (HTTP).
-    Uses an HTTP client (no gRPC) with a 30-second timeout.
+    Uses an HTTP client (no gRPC) with a bounded configurable timeout.
     Raises Exception on failure.
     """
     client = genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=_TIMEOUT_MS),
+        http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)),
     )
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-    )
+    options = {"response_mime_type": "application/json"} if json_mode else {}
+    call_kwargs: dict[str, Any] = {"model": model, "contents": prompt}
+    if options:
+        call_kwargs["config"] = types.GenerateContentConfig(**options)
+    response = client.models.generate_content(**call_kwargs)
     return response.text
 
 
@@ -256,12 +309,31 @@ def _secondary_config() -> tuple[str, str, str] | None:
     return base_url.rstrip("/"), api_key, model
 
 
-def _call_secondary(prompt: str, base_url: str, api_key: str, model: str) -> str:
+def _call_secondary(
+    prompt: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    json_mode: bool = False,
+    tuning: dict[str, Any] | None = None,
+) -> str:
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+    tuning = tuning or {}
+    if tuning.get("reasoning_effort"):
+        payload["reasoning_effort"] = tuning["reasoning_effort"]
+    if tuning.get("max_tokens") is not None:
+        payload["max_completion_tokens"] = tuning["max_tokens"]
     response = httpx.post(
         f"{base_url}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
-        json={"model": model, "messages": [{"role": "user", "content": prompt}]},
-        timeout=30.0,
+        json=payload,
+        timeout=timeout_seconds,
     )
     response.raise_for_status()
     content = response.json()["choices"][0]["message"]["content"]
@@ -297,49 +369,89 @@ def _try_secondary(
     *,
     defer_cache: bool = False,
     cache_enabled: bool = True,
+    json_mode: bool = False,
 ) -> tuple[str, str, str] | None:
     config = _secondary_config()
     if config is None:
         return None
     base_url, api_key, model = config
     hostname = urlsplit(base_url).hostname or "secondary provider"
-    key = _hash(prompt, model, "openai-compatible")
+    key = _hash(prompt, model, "openai-compatible", json_mode)
     path = _cache_path(key) if cache_enabled else ""
     if cache_enabled and os.path.exists(path):
         print("cache hit")
         with open(path, encoding="utf-8") as f:
             return json.load(f)["response"], path, model
-    started = time.perf_counter()
-    record_model_call()
-    try:
-        text = _call_secondary(prompt, base_url, api_key, model)
-    except ModelCallLimitReached:
-        raise
-    except Exception as exc:
-        _record_attempt(
-            attempts, f"Secondary ({hostname})", _exception_outcome(exc, _get_request_path(exc, base_url)), started
-        )
-        return None
-    if not isinstance(text, str) or not text.strip():
-        _record_attempt(attempts, f"Secondary ({hostname})", "empty response", started)
-        _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
-        return None
-    _record_attempt(attempts, f"Secondary ({hostname})", "success", started)
-    _LAST_MODEL_TEXT.set(text)
-    if cache_enabled:
-        entry = {
-            "path": path,
-            "provider": "openai-compatible",
-            "model": model,
-            "prompt": prompt,
-            "text": text,
-            "elapsed": time.perf_counter() - started,
-        }
-        if defer_cache:
-            _PENDING_CACHE_ENTRY.set(entry)
-        else:
-            _save_response(**entry)
-    return text, path, model
+    timeout_seconds = _timeout_seconds("SECONDARY_LLM_TIMEOUT_SECONDS")
+    tuning = _secondary_tuning()
+    json_mode_retry = False
+    timeout_retries = 0
+    current_json_mode = json_mode
+    while True:
+        started = time.perf_counter()
+        try:
+            record_model_call()
+            text = _call_secondary(
+                prompt,
+                base_url,
+                api_key,
+                model,
+                timeout_seconds=timeout_seconds,
+                json_mode=current_json_mode,
+                tuning=tuning,
+            )
+        except ModelCallLimitReached:
+            raise
+        except Exception as exc:
+            status = _get_status_code(exc)
+            request_path = _get_request_path(exc, base_url)
+            _record_attempt(
+                attempts,
+                f"Secondary ({hostname})",
+                _exception_outcome(exc, request_path),
+                started,
+            )
+            if status in {400, 422} and current_json_mode and not json_mode_retry:
+                current_json_mode = False
+                json_mode_retry = True
+                continue
+            if _is_timeout_error(exc) and timeout_retries < 1:
+                timeout_retries += 1
+                time.sleep(timeout_retries)
+                continue
+            if status == 413:
+                raise ModelUnavailableError(
+                    f"Secondary provider request too large (HTTP 413) at {request_path}.",
+                    format_call_diagnostics(attempts),
+                ) from None
+            if status == 429:
+                delay = _extract_retry_delay(exc)
+                suffix = f" Retry delay: {delay}." if delay else ""
+                raise ModelUnavailableError(
+                    f"Secondary provider quota reached (HTTP 429) at {request_path}.{suffix}",
+                    format_call_diagnostics(attempts),
+                ) from None
+            return None
+        if not isinstance(text, str) or not text.strip():
+            _record_attempt(attempts, f"Secondary ({hostname})", "empty response", started)
+            _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+            return None
+        _record_attempt(attempts, f"Secondary ({hostname})", "success", started)
+        _LAST_MODEL_TEXT.set(text)
+        if cache_enabled:
+            entry = {
+                "path": path,
+                "provider": "openai-compatible",
+                "model": model,
+                "prompt": prompt,
+                "text": text,
+                "elapsed": time.perf_counter() - started,
+            }
+            if defer_cache:
+                _PENDING_CACHE_ENTRY.set(entry)
+            else:
+                _save_response(**entry)
+        return text, path, model
 
 
 def _secondary_failure_message(
@@ -361,12 +473,13 @@ def ask(
     *,
     defer_cache: bool = False,
     cache_enabled: bool = True,
+    json_mode: bool = False,
 ) -> str:
     """
     Call the LLM and return the text response.
 
     Checks the disk cache first; on a miss, calls the Gemini API.
-    Retries up to _MAX_RETRIES on timeouts and 5xx server errors only.
+    Retries timeouts once and 5xx server errors up to _MAX_RETRIES times.
     Client errors (4xx) raise immediately without retrying.
 
     Args:
@@ -391,12 +504,13 @@ def ask(
 
     chosen_model = model if model is not None else os.getenv("LLM_MODEL", _DEFAULT_MODEL)
 
-    key = _hash(prompt, chosen_model, "gemini")
+    timeout_seconds = _timeout_seconds("LLM_TIMEOUT_SECONDS")
+    key = _hash(prompt, chosen_model, "gemini", json_mode)
     path = _cache_path(key) if cache_enabled else ""
 
     secondary = _secondary_config()
     secondary_path = (
-        _cache_path(_hash(prompt, secondary[2], "openai-compatible"))
+        _cache_path(_hash(prompt, secondary[2], "openai-compatible", json_mode))
         if secondary is not None and cache_enabled else None
     )
 
@@ -419,11 +533,20 @@ def ask(
     text: str | None = None
     elapsed: float = 0.0
 
-    for attempt in range(1, _MAX_RETRIES + 2):   # attempts: 1, 2, 3
+    attempt = 0
+    timeout_retries = 0
+    json_mode_retry = False
+    current_json_mode = json_mode
+    server_retries = 0
+    while True:
+        attempt += 1
         t0 = time.perf_counter()
         try:
             record_model_call()
-            text = _call_api(prompt, chosen_model, api_key)
+            text = _call_api(
+                prompt, chosen_model, api_key,
+                timeout_seconds=timeout_seconds, json_mode=current_json_mode,
+            )
             elapsed = time.perf_counter() - t0
             if not isinstance(text, str) or not text.strip():
                 _record_attempt(attempts, "Gemini", "empty response", t0)
@@ -441,6 +564,11 @@ def ask(
                 raise
             primary_path = f"/v1beta/models/{chosen_model}:generateContent"
             _record_attempt(attempts, "Gemini", _exception_outcome(exc, primary_path), t0)
+            status = _get_status_code(exc)
+            if status in {400, 422} and current_json_mode and not json_mode_retry:
+                current_json_mode = False
+                json_mode_retry = True
+                continue
             # 1. 4xx Client errors: do NOT retry, raise immediately
             if _is_client_error(exc):
                 code = _get_status_code(exc) or "4xx"
@@ -449,6 +577,7 @@ def ask(
                     fallback = _try_secondary(
                         prompt, chosen_model, attempts,
                         defer_cache=defer_cache, cache_enabled=cache_enabled,
+                        json_mode=json_mode,
                     )
                     if fallback is not None:
                         return fallback[0]
@@ -474,12 +603,23 @@ def ask(
                 ) from None
 
             # 3. Retryable error (timeout or 5xx): retry up to _MAX_RETRIES
-            if attempt <= _MAX_RETRIES:
-                time.sleep(attempt)
+            if _is_timeout_error(exc) and timeout_retries < 1:
+                timeout_retries += 1
+                time.sleep(timeout_retries)
+                continue
+            if status is not None and 500 <= status <= 599 and server_retries < _MAX_RETRIES:
+                server_retries += 1
+                time.sleep(server_retries)
+                continue
+            if status is None and not _is_timeout_error(exc) and server_retries < _MAX_RETRIES:
+                server_retries += 1
+                time.sleep(server_retries)
+                continue
             else:
                 fallback = _try_secondary(
                     prompt, chosen_model, attempts,
                     defer_cache=defer_cache, cache_enabled=cache_enabled,
+                    json_mode=json_mode,
                 )
                 if fallback is not None:
                     return fallback[0]
@@ -488,7 +628,7 @@ def ask(
                 else:
                     code = _get_status_code(exc)
                     status = f" HTTP {code}." if code else "."
-                    message = f"Gemini API call failed after {_MAX_RETRIES + 1} attempts.{status}"
+                    message = f"Gemini API call failed after {attempt} attempts.{status}"
                 raise ModelUnavailableError(
                     message,
                     format_call_diagnostics(attempts),

@@ -50,6 +50,7 @@ class TestCacheHit:
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
         monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
 
         # Pre-populate cache
@@ -95,6 +96,7 @@ class TestCacheMiss:
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
         monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
 
         prompt, model = "What is 2+2?", "gemini-1.5-flash"
@@ -110,11 +112,11 @@ class TestCacheMiss:
 
         assert result == "4"
 
-        # Client was initialized with correct key and 30s timeout (30,000 ms)
+        # Client was initialized with the configured default 60s timeout.
         mock_client_cls.assert_called_once()
         call_kwargs = mock_client_cls.call_args.kwargs
         assert call_kwargs["api_key"] == "test-key"
-        assert call_kwargs["http_options"].timeout == 30_000
+        assert call_kwargs["http_options"].timeout == 60_000
 
         # generate_content was called on models
         mock_client.models.generate_content.assert_called_once_with(
@@ -332,6 +334,7 @@ class TestRetryableErrors:
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
         monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
         client = MagicMock()
         client.models.generate_content.side_effect = httpx.ReadTimeout("private prompt body")
@@ -342,7 +345,7 @@ class TestRetryableErrors:
 
         assert "timeout" in exc_info.value.diagnostic
         assert "private prompt body" not in exc_info.value.diagnostic
-        assert client.models.generate_content.call_count == 3
+        assert client.models.generate_content.call_count == 2
 
     def test_429_diagnostic_includes_secondary_outcome(self, tmp_path, monkeypatch):
         import backend.app.llm as llm_mod
@@ -512,6 +515,8 @@ class TestSecondaryProvider:
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
+        monkeypatch.setenv("SECONDARY_LLM_TIMEOUT_SECONDS", "60")
         monkeypatch.setenv("SECONDARY_LLM_BASE_URL", '  "https://api.groq.com/openai/v1/"  ')
         monkeypatch.setenv("SECONDARY_LLM_API_KEY", "  'secondary-secret'  ")
         monkeypatch.setenv("SECONDARY_LLM_MODEL", ' "openai/gpt-oss-120b" ')
@@ -559,6 +564,8 @@ class TestSecondaryProvider:
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "primary-secret")
+        monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
+        monkeypatch.setenv("SECONDARY_LLM_TIMEOUT_SECONDS", "60")
         _enable_secondary(monkeypatch)
         monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
         client = MagicMock()
@@ -580,7 +587,7 @@ class TestSecondaryProvider:
         assert client.models.generate_content.call_count == (3 if status == 503 else 1)
         assert post.call_count == 1
         assert post.call_args.args[0] == "https://secondary.example/v1/chat/completions"
-        assert post.call_args.kwargs["timeout"] == 30.0
+        assert post.call_args.kwargs["timeout"] == 60.0
         assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer secondary-secret"
         diagnostic = llm_mod.format_call_diagnostics()
         assert "Gemini HTTP" in diagnostic

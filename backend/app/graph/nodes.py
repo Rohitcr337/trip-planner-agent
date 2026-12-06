@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 DRAFT_PASSAGE_K = 8
 
 
-def _call_model(prompt: str, state: TripState) -> str:
+def _call_model(prompt: str, state: TripState, *, json_mode: bool = False) -> str:
     fake_model = state.get("fake_model")
     if fake_model is not None:
         return fake_model(prompt)
@@ -44,6 +44,7 @@ def _call_model(prompt: str, state: TripState) -> str:
         prompt,
         defer_cache=True,
         cache_enabled=not bool(state.get("no_cache")),
+        json_mode=json_mode,
     )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -78,7 +79,7 @@ def _extract_json(text: str) -> dict:
             depth -= 1
             if depth == 0:
                 return json.loads(text[start : i + 1])
-    raise ValueError("Unmatched braces in model response.")
+    raise ValueError("Truncated JSON response: unmatched braces at end of model response.")
 
 
 # ── Nodes ─────────────────────────────────────────────────────────────────────
@@ -150,8 +151,10 @@ def intake(state: TripState) -> TripState:
 
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()
-        diagnostic = mark_last_call_outcome("invalid JSON")
-        reason = f"Invalid model response ({diagnostic}): {type(exc).__name__}"
+        truncated = "Truncated JSON" in str(exc)
+        category = "truncated JSON" if truncated else "invalid JSON"
+        diagnostic = mark_last_call_outcome(category)
+        reason = f"Invalid model response ({diagnostic}): {category}"
         elapsed = time.perf_counter() - t0
         _log(node, short_in, f"feedback: {reason[:80]}", elapsed)
         result = {"feedback": [reason], "draft_error": reason}
@@ -296,11 +299,13 @@ def draft_node(state: TripState) -> TripState:
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         result = dict(state)
         result["draft"] = None
-        diagnostic = mark_last_call_outcome("invalid JSON")
-        result["draft_error"] = f"Draft response was invalid JSON ({diagnostic})."
+        truncated = "Truncated JSON" in str(exc)
+        category = "truncated JSON" if truncated else "invalid JSON"
+        diagnostic = mark_last_call_outcome(category)
+        result["draft_error"] = f"Draft response was {category} ({diagnostic})."
         result["feedback"] = [
             *state.get("feedback", []),
-            f"Draft could not be created: invalid JSON ({diagnostic}).",
+            f"Draft could not be created: {category} ({diagnostic}).",
         ]
         if state.get("debug_save") and last_model_text() is not None:
             result["debug_raw_response"] = last_model_text()
@@ -384,7 +389,9 @@ def _create_draft(
 ) -> dict:
     """Ask for an itinerary and return its validated, source-enriched form."""
     reset_call_diagnostics()
-    raw = _call_model(build_draft_prompt(state, feedback, previous_draft), state)
+    raw = _call_model(
+        build_draft_prompt(state, feedback, previous_draft), state, json_mode=True
+    )
     try:
         validated = _parse_and_validate_draft(raw, state)
     except Exception:

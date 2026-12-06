@@ -16,6 +16,19 @@ CACHE_DIR = Path(__file__).resolve().parents[2] / "cache"
 _quota_lock = threading.Lock()
 
 
+def get_max_model_calls_per_day() -> int:
+    raw = os.getenv("MAX_MODEL_CALLS_PER_DAY")
+    if raw is None or not raw.strip():
+        return MAX_MODEL_CALLS_PER_DAY
+    try:
+        limit = int(raw.strip())
+    except ValueError as exc:
+        raise ValueError("MAX_MODEL_CALLS_PER_DAY must be a positive integer.") from exc
+    if limit <= 0:
+        raise ValueError("MAX_MODEL_CALLS_PER_DAY must be a positive integer.")
+    return limit
+
+
 class ModelCallLimitReached(RuntimeError):
     """Raised before an outbound request would exceed the daily cap."""
 
@@ -42,7 +55,7 @@ def get_model_call_count() -> int:
 
 
 def limit_reached() -> bool:
-    return get_model_call_count() >= MAX_MODEL_CALLS_PER_DAY
+    return get_model_call_count() >= get_max_model_calls_per_day()
 
 
 def record_model_call() -> None:
@@ -50,7 +63,7 @@ def record_model_call() -> None:
     with _quota_lock:
         path = _quota_path()
         count = _read_count(path)
-        if count >= MAX_MODEL_CALLS_PER_DAY:
+        if count >= get_max_model_calls_per_day():
             raise ModelCallLimitReached("Daily model call limit reached. Try again tomorrow.")
         try:
             CACHE_DIR.mkdir(parents=True, exist_ok=True)

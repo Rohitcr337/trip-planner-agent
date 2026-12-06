@@ -20,3 +20,11 @@ def test_quota_counts_real_attempts_but_not_cache_hits(tmp_path, monkeypatch):
         with pytest.raises(quota.ModelCallLimitReached):
             llm.ask("three", "test-model")
     assert api.call_count == 2
+
+
+def test_global_daily_cap_is_read_at_call_time(monkeypatch):
+    monkeypatch.setenv("MAX_MODEL_CALLS_PER_DAY", "23")
+    assert quota.get_max_model_calls_per_day() == 23
+    monkeypatch.setenv("MAX_MODEL_CALLS_PER_DAY", "0")
+    with pytest.raises(ValueError, match="positive integer"):
+        quota.get_max_model_calls_per_day()

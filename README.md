@@ -74,7 +74,9 @@ Accounts, sessions and saved trips live in SQLite at `var/cairn.db`; set `DATABA
 
 ### Optional secondary model provider
 
-The optional secondary model provider uses an OpenAI-compatible chat completions endpoint. Set all three variables `SECONDARY_LLM_BASE_URL`, `SECONDARY_LLM_API_KEY` and `SECONDARY_LLM_MODEL` to enable it. After the primary provider exhausts its retries on a timeout or server error, or returns HTTP 429, `ask()` tries the secondary once. Secondary calls use the same timeout and count toward the global daily cap. Leave any variable blank to keep the secondary provider disabled.
+The optional secondary model provider uses an OpenAI-compatible chat completions endpoint. Set all three variables `SECONDARY_LLM_BASE_URL`, `SECONDARY_LLM_API_KEY` and `SECONDARY_LLM_MODEL` to enable it. After the primary provider exhausts its retries on a timeout or server error, or returns HTTP 429, `ask()` tries the secondary once. `LLM_TIMEOUT_SECONDS` and `SECONDARY_LLM_TIMEOUT_SECONDS` set the provider timeouts (5–180 seconds, default 60). Draft and revision requests ask both providers for JSON; if a provider rejects JSON mode, that request is retried once without it. Secondary calls count toward the global daily cap.
+
+Optional secondary tuning uses `SECONDARY_LLM_REASONING_EFFORT` (`low`, `medium` or `high`) and `SECONDARY_LLM_MAX_TOKENS` (a positive integer). Leave either blank to omit it. `LLM_CACHE_DISABLED=1` disables response caching, and `MAX_MODEL_CALLS_PER_DAY` sets the positive global daily call cap (default 15). These values are read when each model call is made.
 
 ### Frontend
 
