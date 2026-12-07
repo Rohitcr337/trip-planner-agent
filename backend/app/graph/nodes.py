@@ -17,7 +17,9 @@ from pydantic import ValidationError
 
 from backend.app.checks import run_checks
 from backend.app.costs import estimate_stop_cost, load_costs
-from backend.app.fake_model import excerpt_for_stop
+from backend.app.fake_model import (
+    _clean_excerpt, excerpt_for_stop,
+)
 from backend.app.graph.state import TripState
 from backend.app.itinerary import Itinerary, Source, build_draft_prompt, kind_from_section
 from backend.app.llm import (
@@ -32,6 +34,7 @@ from backend.app.llm import (
     reset_call_diagnostics,
 )
 from backend.app.retrieve import INDEX_DIR, IndexMissingError, retrieve, retrieve_activity_passages
+from backend.app.text import clean_text
 from backend.app.schemas import TripRequest
 from backend.app.tools import geocode, get_weather
 
@@ -387,7 +390,11 @@ def _support_excerpt(stop_name: str, passage_text: str) -> str:
     )
     for overlap, _, sentence in ranked:
         if overlap and len(sentence) <= MAX_EXCERPT_CHARS:
-            return sentence
+            cleaned = re.sub(
+                rf"^\s*(?:[-*•]\s*)?{re.escape(stop_name)}\s*[—–-]\s*",
+                "", clean_text(sentence), count=1, flags=re.IGNORECASE,
+            )
+            return _clean_excerpt(cleaned, MAX_EXCERPT_CHARS)
     return ""
 
 
