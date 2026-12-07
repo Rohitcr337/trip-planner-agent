@@ -1,7 +1,7 @@
 import json
 from unittest.mock import patch
 
-from backend.app.graph.nodes import draft_node, support_check
+from backend.app.graph.nodes import check_node, draft_node, revise_node, support_check
 from backend.app.itinerary import attach_weather, build_draft_prompt
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS, kind_from_section
 
@@ -141,6 +141,34 @@ def test_support_check_handles_plural_punctuation_and_name_stopwords():
     assert not support_check("Sunset Beach Relaxation", "Bargaining for water sports is common.")
 
 
+def test_real_model_excerpt_uses_offline_cleanup_and_drops_item_name_prefix():
+    passage = {
+        "text": "- **Colva beach** &mdash; known for its _scenic beauty_. The coast is quiet.",
+        "section": "See", "source_name": "Guide", "source_url": "https://example.test",
+    }
+    answer = _support_answer("Colva Beach", [1])
+    with patch("backend.app.graph.nodes.ask", return_value=answer):
+        stop = draft_node(_state(passages=[passage]))["draft"]["days"][0]["stops"][0]
+    assert stop["excerpt"] == "Known for its scenic beauty."
+    assert "&mdash;" not in stop["excerpt"] and "**" not in stop["excerpt"]
+    assert not stop["excerpt"].startswith("-")
+
+
+def test_real_model_stops_get_distinct_name_specific_excerpts():
+    passage = {
+        "text": "- **Amber Fort** — Amber Fort stands above Amer. - **Jaigarh Fort** — Jaigarh Fort overlooks the old city.",
+        "section": "See", "source_name": "Guide", "source_url": "https://example.test",
+    }
+    answer = json.dumps({"days": [{"day": 1, "stops": [
+        {"name": "Amber Fort", "area": "Amer", "kind": "sight", "outdoor": None, "passage_ids": [1], "notes": "Note."},
+        {"name": "Jaigarh Fort", "area": "Amer", "kind": "sight", "outdoor": None, "passage_ids": [1], "notes": "Note."},
+    ]}], "assumptions": []})
+    with patch("backend.app.graph.nodes.ask", return_value=answer):
+        stops = draft_node(_state(passages=[passage]))["draft"]["days"][0]["stops"]
+    assert stops[0]["excerpt"] == "Amber Fort stands above Amer."
+    assert stops[1]["excerpt"] == "Jaigarh Fort overlooks the old city."
+
+
 def test_mostly_unsupported_draft_fails_grounding_check():
     from backend.app.checks import check_grounding
 
@@ -238,6 +266,95 @@ def test_prompt_contains_request_passages_costs_and_feedback():
     assert "use each passage's own name for them" in prompt
     assert "Cite the numbered passage that names each stop" in prompt
     assert "leave passage_ids empty for anything not named in a passage" in prompt
+
+
+def _candidate_state(candidates=None):
+    candidates = candidates or [
+        {
+            "id": index,
+            "name": name,
+            "kind": "sight" if index < 5 else "activity",
+            "description": f"{name} offers a made-up but useful visitor description.",
+            "excerpt": f"{name} offers a made-up but useful visitor description.",
+            "area": "Jaipur",
+            "passage_id": index,
+            "source": {"source_name": f"Guide {index}", "source_url": f"https://example.test/{index}", "section": "See" if index < 5 else "Do"},
+        }
+        for index, name in enumerate(
+            ["Amber Fort", "Jaigarh Fort", "City Museum", "Lake Garden", "Old Palace", "Hill Walk"],
+            start=1,
+        )
+    ]
+    passages = [
+        {"text": f"{item['name']} offers a made-up but useful visitor description.",
+         "section": item["source"]["section"], "source_name": item["source"]["source_name"],
+         "source_url": item["source"]["source_url"]}
+        for item in candidates
+    ]
+    state = _state(passages=passages, candidates=candidates)
+    state["request"]["budget"] = 100000
+    return state
+
+
+def _candidate_answer(ids):
+    return json.dumps({"days": [{"day": 1, "stops": [
+        {"candidate_id": candidate_id, "outdoor": False, "notes": "A short note."}
+        for candidate_id in ids
+    ]}], "assumptions": []})
+
+
+def test_candidate_mode_completes_selected_stops_from_code_owned_candidate():
+    state = _candidate_state()
+    with patch("backend.app.graph.nodes.ask", return_value=_candidate_answer([2])):
+        stop = draft_node(state)["draft"]["days"][0]["stops"][0]
+    assert stop["name"] == "Jaigarh Fort"
+    assert stop["candidate_id"] == 2
+    assert stop["kind"] == "sight"
+    assert stop["sources"][0]["source_name"] == "Guide 2"
+    assert stop["excerpt"] == "Jaigarh Fort offers a made-up but useful visitor description."
+
+
+def test_candidate_prompt_lists_candidates_and_falls_back_when_pool_is_small():
+    state = _candidate_state()
+    prompt = build_draft_prompt(state)
+    assert "Numbered place candidates:" in prompt
+    assert '"candidate_id":1' in prompt
+    assert "do not add free-text stop names" in prompt
+    fallback = build_draft_prompt(_state())
+    assert "Numbered place candidates:" not in fallback
+    assert '"name":"Sample Stop"' in fallback
+
+
+def test_unknown_candidate_ids_and_free_text_stops_are_ignored():
+    answer = json.dumps({"days": [{"day": 1, "stops": [
+        {"candidate_id": 90, "notes": "Unknown."},
+        {"name": "Invented Landmark", "notes": "Not a candidate."},
+    ]}], "assumptions": []})
+    with patch("backend.app.graph.nodes.ask", return_value=answer):
+        draft = draft_node(_candidate_state())["draft"]
+    assert draft["days"][0]["stops"] == []
+
+
+def test_duplicate_candidate_or_excerpt_is_removed_and_revision_is_requested():
+    state = _candidate_state()
+    state["candidates"][1]["excerpt"] = state["candidates"][0]["excerpt"]
+    initial_answer = _candidate_answer([1, 2, 1])
+    prompts = []
+
+    def answer(prompt, **kwargs):
+        prompts.append(prompt)
+        return initial_answer if len(prompts) == 1 else _candidate_answer([3])
+
+    with patch("backend.app.graph.nodes.ask", side_effect=answer):
+        drafted = draft_node(state)
+        checked = check_node(drafted)
+        revised = revise_node(checked)
+    assert [stop["candidate_id"] for stop in drafted["draft"]["days"][0]["stops"]] == [1]
+    assert not checked["checks"][-1]["passed"]
+    assert "choose a replacement candidate" in checked["feedback"][-1]
+    assert [stop["candidate_id"] for stop in revised["draft"]["days"][0]["stops"]] == [3]
+    assert "Numbered place candidates:" in prompts[1]
+    assert "candidate 1" in prompts[1]
 
 
 def test_prompt_recommends_indoor_stops_on_rainy_days():

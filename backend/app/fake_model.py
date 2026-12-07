@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.app.text import clean_text
 from backend.app.itinerary import kind_from_section
+from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS
 from backend.app.costs import estimate_stop_cost
 
 
@@ -35,6 +36,11 @@ BANNED_NAME_STARTS = {
     "catholic", "hindu", "india", "rajasthan", "thomas",
 }
 _NAME_TRAILING_WORDS = {"and", "&", "of", "the", "in", "at", "to", "or", "for", "from"}
+MAX_BASELINE_ITEMS = 8
+MAX_BASELINE_DO_ITEMS = 4
+MAX_BASELINE_FOOD_ITEMS = 4
+BASELINE_ITEMS_BY_SECTION = {"see": MAX_BASELINE_ITEMS, "do": MAX_BASELINE_DO_ITEMS}
+FOOD_INTEREST_WORDS = {"food", "eat", "restaurant", "cuisine", "dining"}
 _LIST_ITEM = re.compile(r"(?:^|\s)-\s+")
 _BOLD = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")
 _PLACE_SUFFIX = re.compile(
@@ -231,6 +237,103 @@ def _all_items(
     return _rank_items(items, interests or [])
 
 
+def build_candidate_pool(
+    interest_passages: list[dict[str, Any]],
+    baseline_passages: list[dict[str, Any]],
+    all_passages: list[dict[str, Any]],
+    city: str,
+    interests: list[str],
+) -> list[dict[str, Any]]:
+    """Parse ranked interest passages and guide-order baseline items as candidates."""
+    selected_items = _all_items(interest_passages, city, interests=interests)
+    interest_words = {
+        word for interest in interests
+        for word in re.findall(r"[a-z0-9]+", interest.casefold())
+    }
+    include_food = bool(interest_words & FOOD_INTEREST_WORDS)
+    limits = dict(BASELINE_ITEMS_BY_SECTION)
+    counts = {section: 0 for section in limits}
+    food_count = 0
+    for passage in baseline_passages:
+        section = clean_text(str(passage.get("section") or "").split(" > ")[-1]).casefold()
+        if section not in limits and (section not in {"eat", "drink"} or not include_food):
+            continue
+        if section in limits and counts[section] >= limits[section]:
+            continue
+        if section in {"eat", "drink"} and food_count >= MAX_BASELINE_FOOD_ITEMS:
+            continue
+        for item in _passage_items(passage, 0, city):
+            if section in limits and counts[section] >= limits[section]:
+                break
+            if section in {"eat", "drink"} and food_count >= MAX_BASELINE_FOOD_ITEMS:
+                break
+            if section in limits:
+                counts[section] += 1
+            else:
+                food_count += 1
+            selected_items.append(item)
+
+    passage_ids: dict[tuple[str, str, str, str], int] = {}
+    for index, passage in enumerate(all_passages, start=1):
+        key = (
+            str(passage.get("source_name") or ""), str(passage.get("source_url") or ""),
+            str(passage.get("section") or ""), str(passage.get("text") or ""),
+        )
+        passage_ids.setdefault(key, index)
+
+    result: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    seen_excerpts: set[str] = set()
+    for item in selected_items:
+        name = _valid_name(str(item.get("name", "")), city)
+        passage = item.get("passage") or {}
+        description = _clean_excerpt(str(item.get("description", "")))
+        name_key = _normalise_place_name(name or "")
+        excerpt_key = _normalise_excerpt(description)
+        if not name or not description or name_key in seen_names or excerpt_key in seen_excerpts:
+            continue
+        if any(_names_overlap(name, existing["name"]) for existing in result):
+            continue
+        key = (
+            str(passage.get("source_name") or ""), str(passage.get("source_url") or ""),
+            str(passage.get("section") or ""), str(passage.get("text") or ""),
+        )
+        passage_id = passage_ids.get(key)
+        if passage_id is None:
+            continue
+        section = str(passage.get("section") or "")
+        candidate = {
+            "id": len(result) + 1,
+            "name": name,
+            "kind": kind_from_section(section),
+            "description": description,
+            "excerpt": description,
+            "area": _area_from_passage(description, city),
+            "passage_id": passage_id,
+            "source": {
+                "source_name": str(passage.get("source_name") or ""),
+                "source_url": str(passage.get("source_url") or ""),
+                "section": section,
+            },
+        }
+        result.append(candidate)
+        seen_names.add(name_key)
+        seen_excerpts.add(excerpt_key)
+
+    def prompt_candidate_size(candidate: dict[str, Any]) -> int:
+        serialized = json.dumps(
+            {key: candidate[key] for key in ("id", "name", "kind", "description", "source")},
+            ensure_ascii=False,
+        )
+        return len(f"{candidate['id']}. {serialized}\n")
+
+    while result and sum(prompt_candidate_size(candidate) for candidate in result) > MAX_PROMPT_PASSAGE_CHARS:
+        result.pop()
+    for candidate_id, candidate in enumerate(result, start=1):
+        candidate["id"] = candidate_id
+    return result
+
+
 def _normalise_place_name(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
 
@@ -401,6 +504,7 @@ class FakeModel:
         self.passages: list[dict[str, Any]] = []
         self.costs: dict[str, Any] = {}
         self.weather: dict[str, Any] = {}
+        self.candidates: list[dict[str, Any]] = []
 
     def set_passages(
         self, passages: list[dict[str, Any]], primary_count: int | None = None
@@ -413,6 +517,9 @@ class FakeModel:
 
     def set_weather(self, weather: dict[str, Any]) -> None:
         self.weather = dict(weather)
+
+    def set_candidates(self, candidates: list[dict[str, Any]]) -> None:
+        self.candidates = [dict(candidate) for candidate in candidates]
 
     def __call__(self, prompt: str) -> str:
         if "Parse the user's trip request" in prompt:
@@ -513,6 +620,10 @@ class FakeModel:
                 outdoor = self._outdoor(item)
                 stops.append({
                     "name": item["name"],
+                    "candidate_id": next((
+                        candidate["id"] for candidate in self.candidates
+                        if _normalise_place_name(candidate["name"]) == _normalise_place_name(item["name"])
+                    ), None),
                     "area": _area_from_passage(description, city),
                     "time_slot": time_slot,
                     "duration_minutes": 60 if is_food else 90,

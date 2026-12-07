@@ -1,4 +1,4 @@
-from backend.app.retrieve import clear_index_cache, retrieve
+from backend.app.retrieve import clear_index_cache, retrieve, retrieve_baseline_passages
 from backend.app.vector_store import NumpyStore, TfidfEmbedder
 
 
@@ -54,3 +54,25 @@ def test_retrieve_returns_empty_for_missing_index_and_irrelevant_query(tmp_path,
     monkeypatch.setattr(retrieve_module, "INDEX_DIR", tmp_path)
     clear_index_cache()
     assert retrieve("Alpha", "zebra volcano") == []
+
+
+def test_baseline_passages_keep_guide_order_and_only_activity_sections(tmp_path, monkeypatch):
+    sections = ["See", "Understand", "Do", "Eat", "Drink"]
+    texts = [f"Guide passage for {section}." for section in sections]
+    metadata = [
+        {"city": "Alpha", "section": section, "source_name": "Guide",
+         "source_url": "https://example.test/guide", "text": text}
+        for section, text in zip(sections, texts)
+    ]
+    embedder = TfidfEmbedder().fit(texts)
+    store = NumpyStore()
+    store.add(embedder.transform(texts), metadata)
+    store.save(tmp_path)
+    embedder.save(tmp_path / "vectorizer.joblib")
+    import backend.app.retrieve as retrieve_module
+    monkeypatch.setattr(retrieve_module, "INDEX_DIR", tmp_path)
+    clear_index_cache()
+
+    result = retrieve_baseline_passages("Alpha")
+    assert [item["section"] for item in result] == ["See", "Do", "Eat", "Drink"]
+    assert [item["text"] for item in result] == [texts[index] for index in (0, 2, 3, 4)]

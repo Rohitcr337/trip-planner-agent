@@ -48,3 +48,25 @@ def test_retrieve_node_skips_without_request():
 
     mocked.assert_not_called()
     assert result["passages"] == []
+
+
+def test_retrieve_node_builds_candidate_ids_from_interest_and_baseline_results():
+    request = {"destination": "Jaipur", "interests": ["history"]}
+    interest = {
+        "text": "- Amber Fort &mdash; Amber Fort offers a historic visitor experience with views over the old town.",
+        "section": "See", "source_name": "Interest Guide", "source_url": "https://example.test/interest",
+    }
+    baseline = [{
+        "text": f"- {name} &mdash; {name} offers a clear visitor experience with useful details about this place.",
+        "section": "See", "source_name": f"Guide {index}", "source_url": f"https://example.test/{index}",
+    } for index, name in enumerate([
+        "Lake Garden", "Old Palace", "Hill View", "River Park", "Stone Museum", "Blue Temple",
+    ])]
+    with patch("backend.app.graph.nodes.retrieve", side_effect=[[interest], []]), \
+         patch("backend.app.graph.nodes.retrieve_baseline_passages", return_value=baseline):
+        result = retrieve_node(_state(request))
+
+    assert result["candidates"]
+    assert result["candidates"][0]["name"] == "Amber Fort"
+    assert all(candidate["id"] == index for index, candidate in enumerate(result["candidates"], 1))
+    assert len(result["passages"]) == 7

@@ -105,6 +105,32 @@ def retrieve_activity_passages(city: str, interests: list[str]) -> list[dict[str
     ]
 
 
+def retrieve_baseline_passages(city: str) -> list[dict[str, Any]]:
+    """Return activity and food section passages in original guide order."""
+    if any(
+        not (INDEX_DIR / filename).is_file()
+        for filename in ("vectorizer.joblib", "vectors.npz", "metadata.json")
+    ):
+        return []
+    loaded = _load_index()
+    if loaded is None:
+        return []
+    _, store = loaded
+    allowed_sections = {"see", "do", "eat", "drink"}
+    return [
+        {
+            "text": metadata.get("text", ""),
+            "section": metadata.get("section", ""),
+            "source_name": metadata.get("source_name", ""),
+            "source_url": metadata.get("source_url", ""),
+            "score": 0.0,
+        }
+        for metadata in store.metadata
+        if metadata.get("city") == city
+        and metadata.get("section", "").casefold() in allowed_sections
+    ]
+
+
 def clear_index_cache() -> None:
     """Clear the process-local lazy index cache, primarily for tests."""
     global _embedder, _store

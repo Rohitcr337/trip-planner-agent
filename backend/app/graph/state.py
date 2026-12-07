@@ -19,6 +19,15 @@ class TripState(TypedDict):
     # Passages retrieved from the vector store (populated by the retrieve node).
     passages: list
 
+    # Parsed and ranked guide place candidates used by model draft prompts.
+    candidates: list[dict]
+
+    # Duplicate candidate selections removed and fed back for replacement.
+    candidate_issues: list[str]
+
+    # Candidate passage prefix size used to assemble the full candidate pool.
+    interest_passage_count: int
+
     # Live weather and distance data (populated by the fetch node).
     live_data: dict
 

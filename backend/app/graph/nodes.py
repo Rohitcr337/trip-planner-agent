@@ -18,10 +18,12 @@ from pydantic import ValidationError
 from backend.app.checks import run_checks
 from backend.app.costs import estimate_stop_cost, load_costs
 from backend.app.fake_model import (
-    _clean_excerpt, excerpt_for_stop,
+    _clean_excerpt, build_candidate_pool, excerpt_for_stop,
 )
 from backend.app.graph.state import TripState
-from backend.app.itinerary import Itinerary, Source, build_draft_prompt, kind_from_section
+from backend.app.itinerary import (
+    Itinerary, Source, build_draft_prompt, kind_from_section, MIN_CANDIDATES,
+)
 from backend.app.llm import (
     ModelUnavailableError,
     ask,
@@ -33,9 +35,12 @@ from backend.app.llm import (
     mark_last_call_outcome,
     reset_call_diagnostics,
 )
-from backend.app.retrieve import INDEX_DIR, IndexMissingError, retrieve, retrieve_activity_passages
-from backend.app.text import clean_text
+from backend.app.retrieve import (
+    INDEX_DIR, IndexMissingError, retrieve, retrieve_activity_passages,
+    retrieve_baseline_passages,
+)
 from backend.app.schemas import TripRequest
+from backend.app.text import clean_text
 from backend.app.tools import geocode, get_weather
 
 logger = logging.getLogger(__name__)
@@ -270,6 +275,16 @@ def retrieve_node(state: TripState) -> TripState:
             seen.add(key)
             passages.append(passage)
     primary_passage_count = len(passages)
+    interest_passages = list(passages)
+    baseline_passages = retrieve_baseline_passages(destination)
+    for passage in baseline_passages:
+        key = (
+            passage.get("source_name"), passage.get("source_url"),
+            passage.get("section"), passage.get("text"),
+        )
+        if key not in seen:
+            seen.add(key)
+            passages.append(passage)
     fake_model = state.get("fake_model")
     if fake_model is not None:
         backfill = retrieve_activity_passages(destination, interests)
@@ -282,8 +297,15 @@ def retrieve_node(state: TripState) -> TripState:
                 seen.add(key)
                 passages.append(passage)
         fake_model.set_passages(passages, primary_count=primary_passage_count)
+    candidates = build_candidate_pool(
+        interest_passages, baseline_passages, passages, destination, interests
+    )
+    if fake_model is not None:
+        fake_model.set_candidates(candidates)
     result = dict(state)
     result["passages"] = passages
+    result["candidates"] = candidates
+    result["interest_passage_count"] = primary_passage_count
     _log("retrieve", query[:80], f"{len(passages)} passages", time.perf_counter() - t0)
     return result
 
@@ -407,10 +429,11 @@ def draft_node(state: TripState) -> TripState:
         return state
 
     try:
-        validated = _create_draft(state)
+        validated, candidate_issues = _create_draft(state)
         result = dict(state)
         result["draft"] = validated
         result["provider_info"] = _draft_provider_info(state)
+        result["candidate_issues"] = candidate_issues
         _log("draft", request["destination"], f"{len(validated['days'])} days", time.perf_counter() - t0)
         return result
     except ModelUnavailableError as exc:
@@ -477,7 +500,7 @@ def locate_node(state: TripState) -> TripState:
     return result
 
 
-def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
+def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[str]]:
     """Validate the compact model reply and fill system-owned itinerary fields."""
     request = state.get("request") or {}
     payload = _extract_json(raw)
@@ -509,6 +532,12 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
     live_data = state.get("live_data") or {}
     costs = live_data.get("costs") or load_costs(request["destination"])
     passages = state.get("passages") or []
+    candidates = state.get("candidates") or []
+    candidate_mode = len(candidates) >= MIN_CANDIDATES and state.get("fake_model") is None
+    candidates_by_id = {item["id"]: item for item in candidates}
+    used_candidate_ids: set[int] = set()
+    seen_candidate_excerpts: set[str] = set()
+    candidate_issues: list[str] = []
     completed_days = []
     for day_index, raw_day in enumerate(payload["days"], start=1):
         if not isinstance(raw_day, dict):
@@ -527,6 +556,52 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
             path = f"days[{day_index - 1}].stops[{stop_index}]"
             if not isinstance(raw_stop, dict):
                 raise DraftResponseError("wrong_shape", f"{path} must be an object")
+            if candidate_mode:
+                candidate_id = raw_stop.get("candidate_id")
+                if type(candidate_id) is not int or candidate_id not in candidates_by_id:
+                    continue
+                candidate = candidates_by_id[candidate_id]
+                excerpt = _clean_excerpt(str(candidate.get("excerpt", "")), MAX_EXCERPT_CHARS)
+                excerpt_key = re.sub(r"[^a-z0-9]+", " ", excerpt.casefold()).strip()
+                duplicate_reason = None
+                if candidate_id in used_candidate_ids:
+                    duplicate_reason = f"Day {day_index}, {candidate['name']} reuses candidate {candidate_id}."
+                elif excerpt_key in seen_candidate_excerpts:
+                    duplicate_reason = f"Day {day_index}, {candidate['name']} repeats another stop's excerpt."
+                if duplicate_reason:
+                    candidate_issues.append(
+                        f"{duplicate_reason} It was removed; choose a replacement candidate from the numbered list."
+                    )
+                    continue
+                notes = raw_stop.get("notes", "")
+                if not isinstance(notes, str) or not notes.strip():
+                    raise DraftResponseError("wrong_shape", f"{path}.notes must be a non-empty string")
+                outdoor = raw_stop.get("outdoor")
+                if outdoor is not None and type(outdoor) is not bool:
+                    outdoor = None
+                used_candidate_ids.add(candidate_id)
+                seen_candidate_excerpts.add(excerpt_key)
+                passage_id = int(candidate["passage_id"])
+                completed_stops.append({
+                    "name": candidate["name"],
+                    "candidate_id": candidate_id,
+                    "area": candidate["area"],
+                    "kind": candidate["kind"],
+                    "outdoor": outdoor,
+                    "passage_ids": [passage_id],
+                    "notes": notes.strip(),
+                    "time_slot": TIME_SLOTS_BY_POSITION[
+                        min(len(completed_stops), len(TIME_SLOTS_BY_POSITION) - 1)
+                    ],
+                    "duration_minutes": DURATION_MINUTES_BY_KIND[candidate["kind"]],
+                    "est_cost_inr": estimate_stop_cost(candidate["kind"], costs),
+                    "sources": [Source.model_validate(candidate["source"]).model_dump()],
+                    "unverified": False,
+                    "excerpt": excerpt,
+                    "lat": None,
+                    "lon": None,
+                })
+                continue
             required = ("name", "area", "kind", "outdoor", "passage_ids", "notes")
             missing = [name for name in required if name not in raw_stop]
             if missing:
@@ -568,8 +643,15 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
                 kind_from_section(passages[valid_ids[0] - 1].get("section"))
                 if valid_ids else kind
             )
+            offline_candidate_id = raw_stop.get("candidate_id")
+            if state.get("fake_model") is None or type(offline_candidate_id) is not int or not any(
+                candidate.get("id") == offline_candidate_id and candidate.get("name") == name
+                for candidate in candidates
+            ):
+                offline_candidate_id = None
             completed_stop = {
                 **raw_stop,
+                "candidate_id": offline_candidate_id,
                 "passage_ids": valid_ids,
                 "kind": resolved_kind,
                 "time_slot": TIME_SLOTS_BY_POSITION[
@@ -619,7 +701,7 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
         "assumptions": assumptions,
     }
     try:
-        return Itinerary.model_validate(completed_payload).model_dump(mode="json")
+        return Itinerary.model_validate(completed_payload).model_dump(mode="json"), candidate_issues
     except ValidationError as exc:
         details = "; ".join(
             f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
@@ -632,25 +714,32 @@ def _create_draft(
     state: TripState,
     feedback: list[str] | None = None,
     previous_draft: dict | None = None,
-) -> dict:
+) -> tuple[dict, list[str]]:
     """Ask for an itinerary and return its validated, source-enriched form."""
     reset_call_diagnostics()
     raw = _call_model(
         build_draft_prompt(state, feedback, previous_draft), state, json_mode=True
     )
     try:
-        validated = _parse_and_validate_draft(raw, state)
+        validated, candidate_issues = _parse_and_validate_draft(raw, state)
     except Exception:
         discard_response_cache()
         raise
     commit_response_cache()
-    return validated
+    return validated, candidate_issues
 
 
 def check_node(state: TripState) -> TripState:
     """Run all deterministic checks and collect actionable revision feedback."""
     t0 = time.perf_counter()
     checks = run_checks(state)
+    candidate_issues = state.get("candidate_issues") or []
+    if candidate_issues:
+        checks.append({
+            "name": "candidate_selection",
+            "passed": False,
+            "reason": " ".join(candidate_issues),
+        })
     feedback = [
         item["reason"] for item in checks
         if not item["passed"] and not item["reason"].lower().startswith("skipped:")
@@ -668,8 +757,11 @@ def revise_node(state: TripState) -> TripState:
     previous = state.get("draft")
     result = dict(state)
     try:
-        result["draft"] = _create_draft(state, state.get("feedback", []), previous)
+        result["draft"], candidate_issues = _create_draft(
+            state, state.get("feedback", []), previous
+        )
         result["provider_info"] = _draft_provider_info(state)
+        result["candidate_issues"] = candidate_issues
         _log("revise", str(state.get("revisions", 0)), "draft updated", time.perf_counter() - t0)
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()

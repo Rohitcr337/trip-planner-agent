@@ -3,6 +3,7 @@ import pytest
 
 from backend.app.fake_model import (
     _all_items,
+    build_candidate_pool,
     _clean_excerpt,
     _normalise_excerpt,
     _passage_items,
@@ -245,6 +246,36 @@ def test_no_two_items_share_a_normalised_excerpt():
         "section": "See",
     }], "Jaipur")
     assert len(items) == 1
+
+
+def test_candidate_pool_merges_interest_results_and_section_baselines_in_guide_order():
+    def passage(name, section, source):
+        words = f"{name} provides useful guide details for visitors exploring this destination."
+        return {
+            "text": f"- {name} &mdash; {words}", "section": section,
+            "source_name": source, "source_url": f"https://example.test/{source}",
+        }
+
+    interest = passage("Interest Fort", "See", "interest")
+    see = [passage(f"See Place {index}", "See", f"see{index}") for index in range(10)]
+    do = [passage(f"Do Place {index}", "Do", f"do{index}") for index in range(5)]
+    eat = [passage(f"Eat Place {index}", "Eat", f"eat{index}") for index in range(3)]
+    drink = [passage(f"Drink Place {index}", "Drink", f"drink{index}") for index in range(3)]
+    baseline = see + do + eat + drink
+    candidates = build_candidate_pool(
+        [interest], baseline, [interest, *baseline], "Jaipur", ["food", "history"]
+    )
+    names = [item["name"] for item in candidates]
+    assert names[0] == "Interest Fort"
+    assert names[1:9] == [f"See Place {index}" for index in range(8)]
+    assert [item["kind"] for item in candidates if item["name"].startswith("Do Place")] == ["activity"] * 4
+    food_candidates = [item for item in candidates if item["kind"] == "food"]
+    assert [item["name"] for item in food_candidates] == [
+        "Eat Place 0", "Eat Place 1", "Eat Place 2", "Drink Place 0",
+    ]
+    assert [item["id"] for item in candidates] == list(range(1, len(candidates) + 1))
+    assert candidates[0]["passage_id"] == 1
+    assert len(candidates) == 17
 
 
 @pytest.mark.parametrize(("name", "description"), [

@@ -12,6 +12,7 @@ from backend.app.graph.state import TripState
 from backend.app.text import clean_text
 
 MAX_PROMPT_PASSAGE_CHARS = 6000
+MIN_CANDIDATES = 6
 STOP_KINDS = {"see": "sight", "do": "activity", "eat": "food", "drink": "food"}
 
 
@@ -28,6 +29,7 @@ class Source(BaseModel):
 
 class Stop(BaseModel):
     name: str
+    candidate_id: int | None = None
     area: str
     time_slot: Literal["morning", "afternoon", "evening"]
     duration_minutes: int = Field(gt=0)
@@ -73,6 +75,8 @@ def build_draft_prompt(
 ) -> str:
     request = state.get("request") or {}
     passages = state.get("passages") or []
+    candidates = state.get("candidates") or []
+    candidate_mode = len(candidates) >= MIN_CANDIDATES and state.get("fake_model") is None
     live_data = state.get("live_data") or {}
     weather = live_data.get("weather")
 
@@ -85,6 +89,29 @@ def build_draft_prompt(
         f"{index}. {text}\n   Section: {passage.get('section', '')}"
         for index, (passage, text) in enumerate(selected_passages, start=1)
     ) or "(No retrieved passages.)"
+    candidate_text = "\n".join(
+        f"{candidate['id']}. {json.dumps({key: candidate[key] for key in ('id', 'name', 'kind', 'description', 'source')}, ensure_ascii=False)}"
+        for candidate in candidates
+    )
+    if candidate_mode:
+        draft_shape = '- Use exactly this compact shape: {"days":[{"day":1,"stops":[{"candidate_id":1,"outdoor":null,"notes":"Short note."}]}],"assumptions":[]}'
+        place_rules = (
+            "- Select stops only by candidate_id; do not add free-text stop names.\n"
+            "- Arrange candidates across the requested days in day and time-slot order. "
+            "Choose based on interests, forecast and style, and add a short note for each."
+        )
+        evidence_rules = "- Use only candidate IDs shown above; the system fills names, kinds, sources, excerpts and costs from each candidate."
+    else:
+        draft_shape = '- Use exactly this compact shape (example names are placeholders, not guide facts): {"days":[{"day":1,"stops":[{"name":"Sample Stop","area":"Sample Area","kind":"sight","outdoor":null,"passage_ids":[1],"notes":"Short note."}]}],"assumptions":[]}'
+        place_rules = (
+            "- Name only places or activities that appear in the numbered passages, "
+            "and use each passage's own name for them."
+        )
+        evidence_rules = (
+            "- Cite the numbered passage that names each stop; leave passage_ids empty "
+            "for anything not named in a passage.\n"
+            "- Every stop must list in passage_ids the numbers of passages that support it, or [] if none do."
+        )
 
     if weather and weather.get("available"):
         weather_summary = json.dumps(weather, ensure_ascii=False)
@@ -103,22 +130,20 @@ Request:
 - start date: {request.get("start_date") or "not provided"}
 - avoid: {json.dumps(request.get("avoid", []), ensure_ascii=False)}
 
-Retrieved passages:
-{passage_text}
+{"Numbered place candidates:" if candidate_mode else "Retrieved passages:"}
+{candidate_text if candidate_mode else passage_text}
 
 Weather summary:
 {weather_summary}
 
 Rules:
 - Output JSON only and nothing else.
-- Use exactly this compact shape (the example names are placeholders, not guide facts):
-{{"days":[{{"day":1,"stops":[{{"name":"Sample Stop","area":"Sample Area","kind":"sight","outdoor":null,"passage_ids":[1],"notes":"Short note."}}]}}],"assumptions":[]}}
+- {draft_shape}
 - Do not include these places: {", ".join(request.get("avoid", [])) if request.get("avoid") else "none"}.
 - Plan exactly the requested number of days.
 - Costs, time slots, durations, city, dates, and the total estimate are added by the system; do not provide them.
-- Name only places or activities that appear in the numbered passages, and use each passage's own name for them.
-- Cite the numbered passage that names each stop; leave passage_ids empty for anything not named in a passage.
-- Every stop must list in passage_ids the numbers of the passages that support it, or [] if none do.
+- {place_rules}
+- {evidence_rules}
 - For each stop, set kind to sight, activity, food, or null, based on the section of its cited passage.
 - Do not include passage_text or copy full passages into a stop; include only a short excerpt when useful.
 - For each stop, set outdoor to true if the stop is mostly outdoors, otherwise false; use null if unknown.
