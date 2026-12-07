@@ -109,6 +109,7 @@ def test_no_draft_prints_reason_and_debug_save_prints_only_path(tmp_path, monkey
     monkeypatch.setattr("scripts.run_trip.PROJECT_ROOT", tmp_path)
     graph_result = {
         "draft": None,
+        "candidates": [{"id": 1, "name": "Made-up candidate"}],
         "draft_error": "Gemini timeout (30.00 seconds)",
         "debug_raw_response": "not json",
         "checks": [], "revisions": 0, "unresolved": [],
@@ -121,6 +122,8 @@ def test_no_draft_prints_reason_and_debug_save_prints_only_path(tmp_path, monkey
     assert "Why: Gemini timeout (30.00 seconds)" in lines
     saved_path = next(line for line in lines if line.startswith("cache/debug/"))
     assert (tmp_path / saved_path).read_text(encoding="utf-8") == "not json"
+    candidate_path = next(line for line in lines if line.endswith("_candidates.json"))
+    assert json.loads((tmp_path / candidate_path).read_text(encoding="utf-8")) == graph_result["candidates"]
     assert all("not json" not in line for line in lines)
 
 

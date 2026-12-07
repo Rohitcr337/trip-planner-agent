@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from datetime import date, datetime, timezone
@@ -140,6 +141,9 @@ def run_trip(
             "live_data": {},
             "draft": None,
             "provider_info": None,
+            "candidates": [],
+            "candidate_issues": [],
+            "interest_passage_count": 0,
             "feedback": [],
             "revisions": 0,
             "checks": [],
@@ -154,6 +158,16 @@ def run_trip(
         nodes.ask = original_ask
     elapsed = time.perf_counter() - started
     _print_result(result, elapsed, real_model_calls, output, bool(getattr(args, "debug_save", False)))
+    if getattr(args, "debug_save", False):
+        debug_dir = PROJECT_ROOT / "cache" / "debug"
+        debug_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        candidate_path = debug_dir / f"{timestamp}_candidates.json"
+        candidate_path.write_text(
+            json.dumps(result.get("candidates") or [], ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        output(candidate_path.relative_to(PROJECT_ROOT).as_posix())
     return result
 
 
