@@ -25,6 +25,19 @@ REQUIRED_FIELDS = (
 )
 
 
+def estimate_stop_cost(kind: str | None, costs: dict[str, Any]) -> float:
+    """Return one stop's table-based estimate using the sample-plan rules."""
+    if kind == "food":
+        value = costs.get("meal_budget")
+    elif kind == "activity":
+        low = costs.get("typical_entry_fee_low")
+        high = costs.get("typical_entry_fee_high")
+        value = (float(low) + float(high)) / 2 if low is not None and high is not None else low
+    else:
+        value = costs.get("typical_entry_fee_low")
+    return float(value) if value is not None else 0.0
+
+
 def _load_file() -> dict[str, Any]:
     try:
         return json.loads(COSTS_PATH.read_text(encoding="utf-8"))

@@ -75,7 +75,6 @@ def build_draft_prompt(
     passages = state.get("passages") or []
     live_data = state.get("live_data") or {}
     weather = live_data.get("weather")
-    costs = live_data.get("costs", {})
 
     selected_passages = [
         (passage, clean_text(passage.get("text", ""))) for passage in passages
@@ -110,13 +109,13 @@ Retrieved passages:
 Weather summary:
 {weather_summary}
 
-Cost estimates (these are estimates, not guaranteed prices):
-{json.dumps(costs, ensure_ascii=False)}
-
 Rules:
 - Output JSON only and nothing else.
+- Use exactly this compact shape (the example names are placeholders, not guide facts):
+{{"days":[{{"day":1,"stops":[{{"name":"Sample Stop","area":"Sample Area","kind":"sight","outdoor":null,"passage_ids":[1],"notes":"Short note."}}]}}],"assumptions":[]}}
 - Do not include these places: {", ".join(request.get("avoid", [])) if request.get("avoid") else "none"}.
 - Plan exactly the requested number of days.
+- Costs, time slots, durations, city, dates, and the total estimate are added by the system; do not provide them.
 - Every stop must list in passage_ids the numbers of the passages that support it, or [] if none do.
 - For each stop, set kind to sight, activity, food, or null, based on the section of its cited passage.
 - Do not include passage_text or copy full passages into a stop; include only a short excerpt when useful.

@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.app.text import clean_text
 from backend.app.itinerary import kind_from_section
+from backend.app.costs import estimate_stop_cost
 
 
 TIME_SLOTS = {
@@ -506,18 +507,7 @@ class FakeModel:
                 if kind == "food":
                     time_slot = "evening"
                 is_food = kind == "food"
-                if kind == "food":
-                    raw_cost = self.costs.get("meal_budget")
-                elif kind == "activity":
-                    low = self.costs.get("typical_entry_fee_low")
-                    high = self.costs.get("typical_entry_fee_high")
-                    if low is not None and high is not None:
-                        raw_cost = (float(low) + float(high)) / 2
-                    else:
-                        raw_cost = low
-                else:
-                    raw_cost = self.costs.get("typical_entry_fee_low")
-                cost = float(raw_cost) if raw_cost is not None else 0.0
+                cost = estimate_stop_cost(kind, self.costs)
                 used_names.add(item["name"].casefold())
                 stop_total += cost
                 outdoor = self._outdoor(item)

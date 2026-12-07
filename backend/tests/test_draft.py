@@ -31,7 +31,16 @@ def _state(**overrides):
                 "reason": "No start date provided.",
                 "days": [],
             },
-            "costs": {"meal_mid": 400, "complete": True},
+            "costs": {
+                "meal_budget": 350,
+                "meal_mid": 400,
+                "local_transport_per_day": 300,
+                "typical_entry_fee_low": 100,
+                "typical_entry_fee_high": 300,
+                "stay_budget_per_night": 1000,
+                "stay_mid_per_night": 1200,
+                "complete": True,
+            },
         },
         "draft": None,
         "feedback": [],
@@ -140,7 +149,7 @@ def test_invalid_json_retains_safe_provider_diagnostic_and_debug_text():
         result = draft_node(_state(debug_save=True))
 
     assert result["draft"] is None
-    assert "Gemini invalid JSON (1.25 seconds)" in result["draft_error"]
+    assert "Gemini not_json: no JSON object found (1.25 seconds)" in result["draft_error"]
     assert result["debug_raw_response"] == "not valid JSON response"
 
 
@@ -161,7 +170,8 @@ def test_prompt_contains_request_passages_costs_and_feedback():
 
     assert "budget (INR): 5000" in prompt
     assert "number of days: 1" in prompt
-    assert "Cost estimates (these are estimates" in prompt
+    assert '"days":[{"day":1,"stops":[{"name":"Sample Stop"' in prompt
+    assert "Costs, time slots, durations, city, dates, and the total estimate are added by the system" in prompt
     assert "1. Amber Fort is a historic fort." in prompt
     assert "reduce the cost" in prompt
     assert "Previous draft" in prompt
@@ -262,3 +272,86 @@ def test_prompt_drops_lowest_ranked_passages_to_respect_character_limit():
     )[0]
     text_lines = [line for line in passage_block.splitlines() if line.startswith(("1. ", "2. ", "3. "))]
     assert sum(len(line[3:]) for line in text_lines) <= MAX_PROMPT_PASSAGE_CHARS
+
+
+def test_model_destination_alias_and_omitted_system_fields_are_completed():
+    model_answer = {
+        "destination": "Wrong City",
+        "itinerary": [{
+            "day": 1,
+            "stops": [{
+                "name": "Amber Fort",
+                "area": "Amer",
+                "kind": "food",
+                "outdoor": True,
+                "passage_ids": [1],
+                "notes": "Check details.",
+                "time_slot": "night",
+                "duration_minutes": 1,
+                "est_cost_inr": 999999,
+            }],
+        }],
+        "assumptions": [],
+        "total_est_cost_inr": 999999,
+    }
+    state = _state(request={**_state()["request"], "start_date": "2026-12-10"})
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(model_answer)):
+        result = draft_node(state)
+
+    draft = result["draft"]
+    stop = draft["days"][0]["stops"][0]
+    assert draft["city"] == "Jaipur"
+    assert draft["days"][0]["date"] == "2026-12-10"
+    assert stop["kind"] == "sight"
+    assert stop["time_slot"] == "morning"
+    assert stop["duration_minutes"] == 90
+    assert stop["est_cost_inr"] == 100
+    assert draft["total_est_cost_inr"] == 100
+
+
+def test_model_stop_costs_are_completed_from_table_by_kind():
+    answer = {"days": [{"day": 1, "stops": [
+        {"name": "Amber Fort", "area": "Amer", "kind": "food", "outdoor": True, "passage_ids": [1], "notes": "Note."},
+        {"name": "Sample meal", "area": "Jaipur", "kind": "food", "outdoor": False, "passage_ids": [], "notes": "Note."},
+    ]}], "assumptions": []}
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
+        draft = draft_node(_state())["draft"]
+    stops = draft["days"][0]["stops"]
+    assert [stop["est_cost_inr"] for stop in stops] == [100, 350]
+    assert [stop["time_slot"] for stop in stops] == ["morning", "afternoon"]
+    assert [stop["duration_minutes"] for stop in stops] == [90, 60]
+
+
+def test_wrong_day_count_reports_wrong_shape_with_expected_and_actual_counts():
+    answer = {"days": [], "assumptions": []}
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
+        result = draft_node(_state())
+    assert result["draft"] is None
+    assert "wrong_shape" in result["draft_error"]
+    assert "expected 1 days, got 0" in result["draft_error"]
+
+
+def test_draft_accepts_markdown_fences_and_text_before_json():
+    answer = {
+        "days": [{"day": 1, "stops": [{
+            "name": "Amber Fort", "area": "Amer", "kind": "sight",
+            "outdoor": True, "passage_ids": [1], "notes": "Short note.",
+        }]}],
+        "assumptions": [],
+    }
+    response = "Here is the plan:\n```json\n" + json.dumps(answer) + "\n```"
+    with patch("backend.app.graph.nodes.ask", return_value=response):
+        result = draft_node(_state())
+    assert result["draft"]["days"][0]["stops"][0]["name"] == "Amber Fort"
+
+
+def test_truncated_and_wrong_shape_drafts_have_precise_diagnostics():
+    with patch("backend.app.graph.nodes.ask", return_value='{"days": ['):
+        truncated = draft_node(_state())
+    assert "truncated" in truncated["draft_error"]
+
+    malformed_stop = {"days": [{"day": 1, "stops": [{"area": "Amer"}]}], "assumptions": []}
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(malformed_stop)):
+        wrong_shape = draft_node(_state())
+    assert "wrong_shape" in wrong_shape["draft_error"]
+    assert "missing fields: name, kind, outdoor, passage_ids, notes" in wrong_shape["draft_error"]

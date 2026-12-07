@@ -134,7 +134,7 @@ def test_live_runner_uses_structured_request_without_intake_model_call():
             "name": "Amber Fort", "area": "Amer", "time_slot": "morning",
             "duration_minutes": 90, "est_cost_inr": 10,
             "notes": "Check current details.", "outdoor": False,
-            "passage_ids": [1],
+            "kind": "sight", "passage_ids": [1],
         }]}],
     })
     with patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \

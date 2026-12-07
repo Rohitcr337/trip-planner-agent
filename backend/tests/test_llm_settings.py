@@ -121,5 +121,5 @@ def test_secondary_size_and_quota_errors_are_clear_and_not_retried(
 def test_json_extraction_accepts_fences_and_leading_text_and_reports_truncation():
     assert _extract_json('Here is the result: {"ok": true}') == {"ok": True}
     assert _extract_json('```json\n{"ok": true}\n```') == {"ok": True}
-    with pytest.raises(ValueError, match="Truncated JSON"):
+    with pytest.raises(ValueError, match="truncated"):
         _extract_json('{"ok":')

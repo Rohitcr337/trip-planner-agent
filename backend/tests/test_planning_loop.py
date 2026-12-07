@@ -12,20 +12,21 @@ REQUEST = {
 INTAKE = json.dumps(REQUEST)
 COSTS = {
     "complete": True, "meal_budget": 100, "meal_mid": 100,
-    "local_transport_per_day": 50, "typical_entry_fee_low": 10,
-    "typical_entry_fee_high": 20, "stay_budget_per_night": 500,
+    "local_transport_per_day": 50, "typical_entry_fee_low": 400,
+    "typical_entry_fee_high": 500, "stay_budget_per_night": 500,
     "stay_mid_per_night": 500,
 }
 
 
 def itinerary(cost=10, name="Amber Fort"):
+    names = [name] if cost < 1000 else [name, "Jaigarh Fort", "Hawa Mahal"]
     return json.dumps({
         "city": "Jaipur",
         "days": [{"day": 1, "date": None, "stops": [{
-            "name": name, "area": "Amer", "time_slot": "morning",
+            "name": stop_name, "area": "Amer", "time_slot": "morning",
             "duration_minutes": 120, "est_cost_inr": cost, "notes": "Guide details vary.",
-            "outdoor": False, "passage_ids": [],
-        }], "weather_note": None}],
+            "outdoor": False, "kind": "sight", "passage_ids": [],
+        } for stop_name in names], "weather_note": None}],
         "total_est_cost_inr": 1, "assumptions": ["Estimates only."],
     })
 

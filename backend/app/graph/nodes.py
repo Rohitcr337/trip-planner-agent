@@ -9,12 +9,13 @@ import json
 import logging
 import re
 import time
+from datetime import date, timedelta
 from typing import Any
 
 from pydantic import ValidationError
 
 from backend.app.checks import run_checks
-from backend.app.costs import load_costs
+from backend.app.costs import estimate_stop_cost, load_costs
 from backend.app.fake_model import excerpt_for_stop
 from backend.app.graph.state import TripState
 from backend.app.itinerary import Itinerary, Source, build_draft_prompt, kind_from_section
@@ -34,6 +35,18 @@ from backend.app.tools import geocode, get_weather
 
 logger = logging.getLogger(__name__)
 DRAFT_PASSAGE_K = 8
+DURATION_MINUTES_BY_KIND = {"sight": 90, "activity": 90, "food": 60, None: 90}
+TIME_SLOTS_BY_POSITION = ("morning", "afternoon", "evening", "evening")
+
+
+class DraftResponseError(ValueError):
+    """A model reply that cannot be interpreted as the compact draft contract."""
+
+    def __init__(self, code: str, detail: str):
+        self.code = code
+        self.detail = detail
+        self.diagnostic = f"{code}: {detail}"
+        super().__init__(self.diagnostic)
 
 
 def _call_model(prompt: str, state: TripState, *, json_mode: bool = False) -> str:
@@ -53,13 +66,15 @@ def _log(node: str, short_input: str, short_output: str, elapsed: float) -> None
     logger.info("[%s] in=%r out=%r (%.2fs)", node, short_input, short_output, elapsed)
 
 
-def _extract_json(text: str) -> dict:
+def _extract_json(text: str) -> Any:
     """
     Pull the first JSON object out of a model response string.
     Raises ValueError if no valid JSON object is found.
     """
     # Strip markdown fences if present
     text = text.strip()
+    if not text:
+        raise DraftResponseError("empty", "model response contained no text")
     if text.startswith("```"):
         lines = text.splitlines()
         # drop first and last fence lines
@@ -69,17 +84,49 @@ def _extract_json(text: str) -> dict:
     # Find first { … } block
     start = text.find("{")
     if start == -1:
-        raise ValueError("No JSON object found in model response.")
-    # Walk to find matching closing brace
+        try:
+            json.loads(text)
+        except json.JSONDecodeError:
+            raise DraftResponseError("not_json", "no JSON object found") from None
+        raise DraftResponseError("wrong_shape", "expected a JSON object")
+    # Ignore braces inside quoted strings while looking for the first object.
     depth = 0
+    in_string = False
+    escaped = False
     for i, ch in enumerate(text[start:], start):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+            continue
         if ch == "{":
             depth += 1
         elif ch == "}":
             depth -= 1
             if depth == 0:
-                return json.loads(text[start : i + 1])
-    raise ValueError("Truncated JSON response: unmatched braces at end of model response.")
+                try:
+                    return json.loads(text[start : i + 1])
+                except json.JSONDecodeError as exc:
+                    raise DraftResponseError("not_json", f"malformed JSON ({exc.msg})") from None
+    raise DraftResponseError("truncated", "JSON object ended before its closing brace")
+
+
+def _response_error(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, DraftResponseError):
+        return exc.code, exc.detail
+    if isinstance(exc, ValidationError):
+        detail = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in exc.errors(include_input=False)
+        )
+        return "wrong_shape", detail
+    return "not_json", "response did not match the expected JSON shape"
 
 
 # ── Nodes ─────────────────────────────────────────────────────────────────────
@@ -151,10 +198,11 @@ def intake(state: TripState) -> TripState:
 
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()
-        truncated = "Truncated JSON" in str(exc)
-        category = "truncated JSON" if truncated else "invalid JSON"
-        diagnostic = mark_last_call_outcome(category)
-        reason = f"Invalid model response ({diagnostic}): {category}"
+        category, detail = _response_error(exc)
+        diagnostic = mark_last_call_outcome(f"{category}: {detail}")
+        if diagnostic.startswith("No model provider call was made"):
+            diagnostic = f"{category}: {detail}"
+        reason = f"Invalid model response ({diagnostic})"
         elapsed = time.perf_counter() - t0
         _log(node, short_in, f"feedback: {reason[:80]}", elapsed)
         result = {"feedback": [reason], "draft_error": reason}
@@ -299,13 +347,14 @@ def draft_node(state: TripState) -> TripState:
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         result = dict(state)
         result["draft"] = None
-        truncated = "Truncated JSON" in str(exc)
-        category = "truncated JSON" if truncated else "invalid JSON"
-        diagnostic = mark_last_call_outcome(category)
-        result["draft_error"] = f"Draft response was {category} ({diagnostic})."
+        category, detail = _response_error(exc)
+        diagnostic = mark_last_call_outcome(f"{category}: {detail}")
+        if diagnostic.startswith("No model provider call was made"):
+            diagnostic = f"{category}: {detail}"
+        result["draft_error"] = f"Draft response was {diagnostic}."
         result["feedback"] = [
             *state.get("feedback", []),
-            f"Draft could not be created: {category} ({diagnostic}).",
+            f"Draft could not be created: {category}: {detail} ({diagnostic}).",
         ]
         if state.get("debug_save") and last_model_text() is not None:
             result["debug_raw_response"] = last_model_text()
@@ -349,37 +398,135 @@ def locate_node(state: TripState) -> TripState:
 
 
 def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
-    """Parse itinerary JSON, validate its schema, and attach retrieved sources."""
-    itinerary = Itinerary.model_validate(_extract_json(raw))
+    """Validate the compact model reply and fill system-owned itinerary fields."""
+    request = state.get("request") or {}
+    payload = _extract_json(raw)
+    if not isinstance(payload, dict):
+        raise DraftResponseError("wrong_shape", "expected a JSON object")
+    payload = dict(payload)
+    if "city" not in payload and "destination" in payload:
+        payload["city"] = payload["destination"]
+    if "days" not in payload and "itinerary" in payload:
+        payload["days"] = payload["itinerary"]
+    if "days" not in payload:
+        raise DraftResponseError("wrong_shape", "missing field: days")
+    if "assumptions" not in payload:
+        raise DraftResponseError("wrong_shape", "missing field: assumptions")
+    if not isinstance(payload["assumptions"], list) or any(
+        not isinstance(value, str) for value in payload["assumptions"]
+    ):
+        raise DraftResponseError("wrong_shape", "field assumptions must be a list of strings")
+    if not isinstance(payload["days"], list):
+        raise DraftResponseError("wrong_shape", "field days must be a list")
+    requested_days = int(request.get("days", 0))
+    if len(payload["days"]) != requested_days:
+        raise DraftResponseError(
+            "wrong_shape", f"expected {requested_days} days, got {len(payload['days'])}"
+        )
+
+    start_value = request.get("start_date")
+    start_date = date.fromisoformat(str(start_value)) if start_value else None
+    live_data = state.get("live_data") or {}
+    costs = live_data.get("costs") or load_costs(request["destination"])
     passages = state.get("passages") or []
-    if not passages:
-        assumption = "Little guide material was found for this request, so suggestions are unverified."
-        if assumption not in itinerary.assumptions:
-            itinerary.assumptions.append(assumption)
-    for stop in (stop for day in itinerary.days for stop in day.stops):
-        valid_ids = sorted(
-            {passage_id for passage_id in stop.passage_ids
-             if 1 <= passage_id <= len(passages)}
-        )
-        stop.passage_ids = valid_ids
-        stop.sources = [
-            Source(
-                source_name=passages[passage_id - 1]["source_name"],
-                source_url=passages[passage_id - 1]["source_url"],
-                section=passages[passage_id - 1]["section"],
+    completed_days = []
+    for day_index, raw_day in enumerate(payload["days"], start=1):
+        if not isinstance(raw_day, dict):
+            raise DraftResponseError("wrong_shape", f"days[{day_index - 1}] must be an object")
+        missing_day_fields = [name for name in ("day", "stops") if name not in raw_day]
+        if missing_day_fields:
+            raise DraftResponseError(
+                "wrong_shape",
+                f"days[{day_index - 1}] missing fields: {', '.join(missing_day_fields)}",
             )
-            for passage_id in valid_ids
-        ]
-        stop.unverified = not stop.sources
-        stop.kind = (
-            kind_from_section(passages[valid_ids[0] - 1].get("section"))
-            if valid_ids else None
+        if not isinstance(raw_day["stops"], list):
+            raise DraftResponseError("wrong_shape", f"days[{day_index - 1}].stops must be a list")
+
+        completed_stops = []
+        for stop_index, raw_stop in enumerate(raw_day["stops"]):
+            path = f"days[{day_index - 1}].stops[{stop_index}]"
+            if not isinstance(raw_stop, dict):
+                raise DraftResponseError("wrong_shape", f"{path} must be an object")
+            required = ("name", "area", "kind", "outdoor", "passage_ids", "notes")
+            missing = [name for name in required if name not in raw_stop]
+            if missing:
+                raise DraftResponseError(
+                    "wrong_shape", f"{path} missing fields: {', '.join(missing)}"
+                )
+            name = raw_stop["name"]
+            if not isinstance(name, str) or not name.strip():
+                raise DraftResponseError("wrong_shape", f"{path}.name must be a non-empty string")
+            passage_ids = raw_stop["passage_ids"]
+            if not isinstance(passage_ids, list) or any(
+                type(value) is not int for value in passage_ids
+            ):
+                raise DraftResponseError("wrong_shape", f"{path}.passage_ids must contain integers")
+            kind = raw_stop["kind"]
+            if kind is not None and kind not in ("sight", "activity", "food"):
+                raise DraftResponseError(
+                    "wrong_shape", f"{path}.kind must be sight, activity, food, or null"
+                )
+            valid_ids = sorted({value for value in passage_ids if 1 <= value <= len(passages)})
+            resolved_kind = (
+                kind_from_section(passages[valid_ids[0] - 1].get("section"))
+                if valid_ids else kind
+            )
+            completed_stop = {
+                **raw_stop,
+                "passage_ids": valid_ids,
+                "kind": resolved_kind,
+                "time_slot": TIME_SLOTS_BY_POSITION[
+                    min(stop_index, len(TIME_SLOTS_BY_POSITION) - 1)
+                ],
+                "duration_minutes": DURATION_MINUTES_BY_KIND[resolved_kind],
+                "est_cost_inr": estimate_stop_cost(resolved_kind, costs),
+                "sources": [
+                    Source(
+                        source_name=passages[passage_id - 1]["source_name"],
+                        source_url=passages[passage_id - 1]["source_url"],
+                        section=passages[passage_id - 1]["section"],
+                    ).model_dump()
+                    for passage_id in valid_ids
+                ],
+                "unverified": not valid_ids,
+                "excerpt": (
+                    excerpt_for_stop(name, passages[valid_ids[0] - 1], request["destination"])
+                    if valid_ids else ""
+                ),
+                "lat": None,
+                "lon": None,
+            }
+            completed_stop["unverified"] = not completed_stop["sources"]
+            completed_stops.append(completed_stop)
+        completed_days.append({
+            "day": raw_day["day"],
+            "date": (start_date + timedelta(days=day_index - 1)).isoformat() if start_date else None,
+            "stops": completed_stops,
+        })
+
+    if not passages:
+        assumptions = list(payload["assumptions"])
+        assumption = "Little guide material was found for this request, so suggestions are unverified."
+        if assumption not in assumptions:
+            assumptions.append(assumption)
+    else:
+        assumptions = payload["assumptions"]
+    completed_payload = {
+        "city": request["destination"],
+        "days": completed_days,
+        "total_est_cost_inr": sum(
+            stop["est_cost_inr"] for day in completed_days for stop in day["stops"]
+        ),
+        "assumptions": assumptions,
+    }
+    try:
+        return Itinerary.model_validate(completed_payload).model_dump(mode="json")
+    except ValidationError as exc:
+        details = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in exc.errors(include_input=False)
         )
-        stop.excerpt = (
-            excerpt_for_stop(stop.name, passages[valid_ids[0] - 1], itinerary.city)
-            if valid_ids else ""
-        )
-    return itinerary.model_dump(mode="json")
+        raise DraftResponseError("wrong_shape", details) from None
 
 
 def _create_draft(

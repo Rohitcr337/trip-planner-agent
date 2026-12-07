@@ -28,7 +28,7 @@ DRAFT = json.dumps({
     "days": [{"day": 1, "date": None, "weather_note": None, "stops": [{
         "name": "Amber Fort", "area": "Amer", "time_slot": "morning",
         "duration_minutes": 90, "est_cost_inr": 10, "notes": "Check current details.",
-        "outdoor": False, "passage_ids": [1], "passage_text": "whole passage from model",
+        "outdoor": False, "kind": "sight", "passage_ids": [1], "passage_text": "whole passage from model",
         "excerpt": "model-supplied text",
     }]}],
 })
@@ -257,7 +257,7 @@ def test_plan_stream_reports_model_unavailable_when_draft_cannot_be_created(tmp_
         "message": "The planning model was unable to generate an itinerary. Please retry.",
         "retryable": True,
     })
-    assert "Gemini invalid JSON (2.50 seconds)" in caplog.text
+    assert "Gemini not_json: no JSON object found (2.50 seconds)" in caplog.text
     assert "not valid json at all" not in caplog.text
 
 
