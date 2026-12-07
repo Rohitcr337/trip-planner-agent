@@ -37,6 +37,17 @@ def isolate_model_quota(tmp_path, monkeypatch):
     monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def clear_provider_cooldowns():
+    from backend.app import llm
+
+    llm._PROVIDER_FAILURE_STREAKS.clear()
+    llm._PROVIDER_COOLDOWNS.clear()
+    yield
+    llm._PROVIDER_FAILURE_STREAKS.clear()
+    llm._PROVIDER_COOLDOWNS.clear()
+
+
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -584,7 +595,7 @@ class TestSecondaryProvider:
             result = llm_mod.ask(f"fallback {status}")
 
         assert result == "backup response"
-        assert client.models.generate_content.call_count == (3 if status == 503 else 1)
+        assert client.models.generate_content.call_count == (2 if status == 503 else 1)
         assert post.call_count == 1
         assert post.call_args.args[0] == "https://secondary.example/v1/chat/completions"
         assert post.call_args.kwargs["timeout"] == 60.0

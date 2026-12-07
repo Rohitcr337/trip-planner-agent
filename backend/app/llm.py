@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from contextvars import ContextVar
 from typing import Any
@@ -46,6 +47,13 @@ _MAX_RETRIES = 2       # number of retry attempts after the first failure
 DEFAULT_TIMEOUT_SECONDS = 60.0
 MIN_TIMEOUT_SECONDS = 5.0
 MAX_TIMEOUT_SECONDS = 180.0
+DEFAULT_TOTAL_BUDGET_SECONDS = 120.0
+MIN_TOTAL_BUDGET_SECONDS = 10.0
+MAX_TOTAL_BUDGET_SECONDS = 600.0
+DEFAULT_PROVIDER_COOLDOWN_SECONDS = 300.0
+_PROVIDER_FAILURE_STREAKS: dict[str, int] = {}
+_PROVIDER_COOLDOWNS: dict[str, float] = {}
+_PROVIDER_STATE_LOCK = threading.Lock()
 _LAST_CALL_DIAGNOSTICS: ContextVar[list[dict[str, Any]]] = ContextVar(
     "last_call_diagnostics", default=[]
 )
@@ -169,6 +177,74 @@ def _secondary_tuning() -> dict[str, Any]:
         if max_tokens <= 0:
             raise ValueError("SECONDARY_LLM_MAX_TOKENS must be a positive integer.")
     return {"reasoning_effort": effort or None, "max_tokens": max_tokens}
+
+
+def _provider_order() -> tuple[str, ...]:
+    raw = _clean_env_value(os.getenv("LLM_PROVIDER_ORDER")) or "primary,secondary"
+    order = tuple(item.strip().lower() for item in raw.split(",") if item.strip())
+    if not order or len(order) > 2 or len(set(order)) != len(order) or any(
+        item not in {"primary", "secondary"} for item in order
+    ):
+        raise ValueError("LLM_PROVIDER_ORDER must be primary,secondary, secondary,primary, primary, or secondary.")
+    return order
+
+
+def _bounded_seconds(name: str, default: float, minimum: float, maximum: float) -> float:
+    raw = _clean_env_value(os.getenv(name))
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be between {minimum:g} and {maximum:g} seconds.") from exc
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be between {minimum:g} and {maximum:g} seconds.")
+    return value
+
+
+def _provider_cooldown_seconds() -> float:
+    raw = _clean_env_value(os.getenv("PROVIDER_COOLDOWN_SECONDS"))
+    if not raw:
+        return DEFAULT_PROVIDER_COOLDOWN_SECONDS
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError("PROVIDER_COOLDOWN_SECONDS must be zero or a positive number.") from exc
+    if value < 0:
+        raise ValueError("PROVIDER_COOLDOWN_SECONDS must be zero or a positive number.")
+    return value
+
+
+def _cooldown_remaining(provider: str) -> float:
+    now = time.monotonic()
+    with _PROVIDER_STATE_LOCK:
+        until = _PROVIDER_COOLDOWNS.get(provider)
+        if until is None or until <= now:
+            _PROVIDER_COOLDOWNS.pop(provider, None)
+            if until is not None:
+                _PROVIDER_FAILURE_STREAKS.pop(provider, None)
+            return 0.0
+        return until - now
+
+
+def _record_provider_success(provider: str) -> None:
+    with _PROVIDER_STATE_LOCK:
+        _PROVIDER_FAILURE_STREAKS.pop(provider, None)
+        _PROVIDER_COOLDOWNS.pop(provider, None)
+
+
+def _record_provider_failure(provider: str, other_configured: bool, cooldown: float) -> bool:
+    """Count a transient failure and cool the provider after its second failure."""
+    if not other_configured or cooldown <= 0:
+        return False
+    with _PROVIDER_STATE_LOCK:
+        streak = _PROVIDER_FAILURE_STREAKS.get(provider, 0) + 1
+        _PROVIDER_FAILURE_STREAKS[provider] = streak
+        if streak < 2:
+            return False
+        _PROVIDER_COOLDOWNS[provider] = time.monotonic() + cooldown
+        _PROVIDER_FAILURE_STREAKS[provider] = 0
+        return True
 
 
 def _get_status_code(exc: Exception) -> int | None:
@@ -458,7 +534,11 @@ def _secondary_failure_message(
     attempts: list[dict[str, Any]], secondary_config: tuple[str, str, str]
 ) -> str:
     base_url = secondary_config[0]
-    outcome = attempts[-1]["outcome"] if attempts else "request failed"
+    secondary_attempt = next(
+        (item for item in reversed(attempts) if item["provider"].startswith("Secondary")),
+        None,
+    )
+    outcome = secondary_attempt["outcome"] if secondary_attempt else "request failed"
     status_match = re.match(r"HTTP (\d+)(?: at (.*))?$", outcome)
     suffix = f" (HTTP {status_match.group(1)})" if status_match else ""
     request_path = status_match.group(2) if status_match and status_match.group(2) else _get_request_path(Exception(), base_url)
@@ -498,154 +578,215 @@ def ask(
     _PENDING_CACHE_ENTRY.set(None)
     _LAST_CACHE_HIT_PATH.set(None)
     cache_enabled = cache_enabled and os.getenv("LLM_CACHE_DISABLED") != "1"
-    api_key = os.getenv("LLM_API_KEY")
-    if not api_key:
-        raise RuntimeError("LLM_API_KEY environment variable is not set.")
-
-    chosen_model = model if model is not None else os.getenv("LLM_MODEL", _DEFAULT_MODEL)
-
-    timeout_seconds = _timeout_seconds("LLM_TIMEOUT_SECONDS")
-    key = _hash(prompt, chosen_model, "gemini", json_mode)
-    path = _cache_path(key) if cache_enabled else ""
-
+    api_key = _clean_env_value(os.getenv("LLM_API_KEY"))
     secondary = _secondary_config()
-    secondary_path = (
-        _cache_path(_hash(prompt, secondary[2], "openai-compatible", json_mode))
-        if secondary is not None and cache_enabled else None
+    order = _provider_order()
+    chosen_model = model if model is not None else os.getenv("LLM_MODEL", _DEFAULT_MODEL)
+    configured = {"primary": bool(api_key), "secondary": secondary is not None}
+    if not any(configured.get(provider) for provider in order):
+        if "primary" in order and not api_key:
+            raise RuntimeError("LLM_API_KEY environment variable is not set.")
+        raise RuntimeError("No configured model provider is enabled in LLM_PROVIDER_ORDER.")
+
+    total_budget = _bounded_seconds(
+        "LLM_TOTAL_BUDGET_SECONDS", DEFAULT_TOTAL_BUDGET_SECONDS,
+        MIN_TOTAL_BUDGET_SECONDS, MAX_TOTAL_BUDGET_SECONDS,
     )
+    cooldown_seconds = _provider_cooldown_seconds()
+    models = {
+        "primary": chosen_model,
+        "secondary": secondary[2] if secondary else "",
+    }
+    cache_paths = {
+        provider: _cache_path(_hash(
+            prompt, models[provider],
+            "gemini" if provider == "primary" else "openai-compatible", json_mode,
+        ))
+        for provider in order if configured.get(provider) and cache_enabled
+    }
+    for provider in order:
+        cached_path = cache_paths.get(provider)
+        if cached_path and os.path.exists(cached_path):
+            print("cache hit")
+            with open(cached_path, encoding="utf-8") as cache_file:
+                text = json.load(cache_file)["response"]
+            _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+            _LAST_CACHE_HIT_PATH.set(cached_path)
+            attempts.append({"provider": "Cache", "outcome": f"{provider} cached response", "seconds": 0.0})
+            return text
 
-    # ── Cache hit ─────────────────────────────────────────────────────────
-    cached_path = (
-        path if cache_enabled and os.path.exists(path)
-        else secondary_path if secondary_path and os.path.exists(secondary_path)
-        else None
-    )
-    if cached_path is not None and os.path.exists(cached_path):
-        print("cache hit")
-        with open(cached_path, encoding="utf-8") as f:
-            text = json.load(f)["response"]
-        _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
-        _LAST_CACHE_HIT_PATH.set(cached_path)
-        attempts.append({"provider": "Cache", "outcome": "cached response", "seconds": 0.0})
-        return text
+    call_started = time.monotonic()
+    deadline = call_started + total_budget
+    last_error: Exception | None = None
+    last_provider: str | None = None
+    budget_exhausted = False
 
-    # ── Live call with retries ─────────────────────────────────────────────
-    text: str | None = None
-    elapsed: float = 0.0
-
-    attempt = 0
-    timeout_retries = 0
-    json_mode_retry = False
-    current_json_mode = json_mode
-    server_retries = 0
-    while True:
-        attempt += 1
-        t0 = time.perf_counter()
-        try:
-            record_model_call()
-            text = _call_api(
-                prompt, chosen_model, api_key,
-                timeout_seconds=timeout_seconds, json_mode=current_json_mode,
-            )
-            elapsed = time.perf_counter() - t0
-            if not isinstance(text, str) or not text.strip():
-                _record_attempt(attempts, "Gemini", "empty response", t0)
-                _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
-                raise ModelUnavailableError(
-                    "Gemini returned an empty response.", format_call_diagnostics(attempts)
-                )
-            _record_attempt(attempts, "Gemini", "success", t0)
-            _LAST_MODEL_TEXT.set(text)
+    for provider in order:
+        label = "Gemini" if provider == "primary" else (
+            f"Secondary ({urlsplit(secondary[0]).hostname or 'secondary provider'})"
+            if secondary else "Secondary"
+        )
+        if not configured.get(provider):
+            _record_attempt(attempts, label, "not configured", time.perf_counter())
+            continue
+        if time.monotonic() >= deadline:
+            budget_exhausted = True
             break
-        except Exception as exc:
-            if isinstance(exc, ModelCallLimitReached):
-                raise
-            if isinstance(exc, ModelUnavailableError) and "empty response" in str(exc).lower():
-                raise
-            primary_path = f"/v1beta/models/{chosen_model}:generateContent"
-            _record_attempt(attempts, "Gemini", _exception_outcome(exc, primary_path), t0)
-            status = _get_status_code(exc)
-            if status in {400, 422} and current_json_mode and not json_mode_retry:
-                current_json_mode = False
-                json_mode_retry = True
-                continue
-            # 1. 4xx Client errors: do NOT retry, raise immediately
-            if _is_client_error(exc):
-                code = _get_status_code(exc) or "4xx"
-                status_text = _get_status_text(exc)
-                if code == 429:
-                    fallback = _try_secondary(
-                        prompt, chosen_model, attempts,
-                        defer_cache=defer_cache, cache_enabled=cache_enabled,
-                        json_mode=json_mode,
+        other_configured = any(
+            other != provider and configured.get(other) for other in order
+        )
+        remaining_cooldown = _cooldown_remaining(provider) if other_configured else 0.0
+        if remaining_cooldown > 0:
+            _record_attempt(
+                attempts, label,
+                f"skipped: provider cooldown ({remaining_cooldown:.0f} seconds remain)",
+                time.perf_counter(),
+            )
+            continue
+
+        provider_timeout = _timeout_seconds(
+            "LLM_TIMEOUT_SECONDS" if provider == "primary" else "SECONDARY_LLM_TIMEOUT_SECONDS"
+        )
+        tuning = _secondary_tuning() if provider == "secondary" else None
+        timeout_retries = 0
+        server_retries = 0
+        json_mode_retry = False
+        current_json_mode = json_mode
+        provider_attempts = 0
+        while True:
+            if time.monotonic() >= deadline:
+                budget_exhausted = True
+                break
+            provider_attempts += 1
+            started = time.perf_counter()
+            try:
+                record_model_call()
+                if provider == "primary":
+                    text = _call_api(
+                        prompt, chosen_model, api_key,
+                        timeout_seconds=provider_timeout,
+                        json_mode=current_json_mode,
                     )
-                    if fallback is not None:
-                        return fallback[0]
-                    delay = _extract_retry_delay(exc)
-                    delay_msg = f" Retry delay: {delay}." if delay else " Retry delay not specified."
-                    if secondary is not None:
-                        message = _secondary_failure_message(attempts, secondary)
-                    else:
-                        message = f"Gemini API client error: status {code} ({status_text}).{delay_msg}"
-                    raise ModelUnavailableError(
-                        message,
-                        format_call_diagnostics(attempts),
-                    ) from None
-                raise ModelUnavailableError(
-                    f"Gemini API client error: status {code} ({status_text}).",
-                    format_call_diagnostics(attempts),
-                ) from None
-
-            # 2. Check if error is retryable (timeout or 5xx server error)
-            if not _is_retryable_error(exc):
-                raise ModelUnavailableError(
-                    "Gemini API error (non-retryable).", format_call_diagnostics(attempts)
-                ) from None
-
-            # 3. Retryable error (timeout or 5xx): retry up to _MAX_RETRIES
-            if _is_timeout_error(exc) and timeout_retries < 1:
-                timeout_retries += 1
-                time.sleep(timeout_retries)
-                continue
-            if status is not None and 500 <= status <= 599 and server_retries < _MAX_RETRIES:
-                server_retries += 1
-                time.sleep(server_retries)
-                continue
-            if status is None and not _is_timeout_error(exc) and server_retries < _MAX_RETRIES:
-                server_retries += 1
-                time.sleep(server_retries)
-                continue
-            else:
-                fallback = _try_secondary(
-                    prompt, chosen_model, attempts,
-                    defer_cache=defer_cache, cache_enabled=cache_enabled,
-                    json_mode=json_mode,
-                )
-                if fallback is not None:
-                    return fallback[0]
-                if secondary is not None:
-                    message = _secondary_failure_message(attempts, secondary)
                 else:
-                    code = _get_status_code(exc)
-                    status = f" HTTP {code}." if code else "."
-                    message = f"Gemini API call failed after {attempt} attempts.{status}"
-                raise ModelUnavailableError(
-                    message,
-                    format_call_diagnostics(attempts),
-                ) from None
+                    base_url, secondary_key, secondary_model = secondary
+                    text = _call_secondary(
+                        prompt, base_url, secondary_key, secondary_model,
+                        timeout_seconds=provider_timeout,
+                        json_mode=current_json_mode,
+                        tuning=tuning,
+                    )
+                if not isinstance(text, str) or not text.strip():
+                    _record_attempt(attempts, label, "empty response", started)
+                    _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
+                    last_error = RuntimeError("empty response")
+                    last_provider = provider
+                    break
+                _record_attempt(attempts, label, "success", started)
+                _LAST_MODEL_TEXT.set(text)
+                _record_provider_success(provider)
+                path = cache_paths.get(provider)
+                if cache_enabled and path:
+                    entry = {
+                        "path": path,
+                        "provider": "gemini" if provider == "primary" else "openai-compatible",
+                        "model": models[provider],
+                        "prompt": prompt,
+                        "text": text,
+                        "elapsed": time.perf_counter() - started,
+                    }
+                    if defer_cache:
+                        _PENDING_CACHE_ENTRY.set(entry)
+                    else:
+                        _save_response(**entry)
+                return text
+            except ModelCallLimitReached:
+                raise
+            except Exception as exc:
+                last_error = exc
+                last_provider = provider
+                request_path = (
+                    f"/v1beta/models/{chosen_model}:generateContent"
+                    if provider == "primary" else _get_request_path(exc, secondary[0])
+                )
+                outcome = _exception_outcome(exc, request_path)
+                _record_attempt(attempts, label, outcome, started)
+                status = _get_status_code(exc)
+                if status in {400, 422} and current_json_mode and not json_mode_retry:
+                    current_json_mode = False
+                    json_mode_retry = True
+                    continue
+                if provider == "secondary" and status == 413:
+                    last_error = ModelUnavailableError(
+                        f"Secondary provider request too large (HTTP 413) at {request_path}.",
+                        format_call_diagnostics(attempts),
+                    )
+                    break
+                if provider == "secondary" and status == 429:
+                    delay = _extract_retry_delay(exc)
+                    suffix = f" Retry delay: {delay}." if delay else ""
+                    last_error = ModelUnavailableError(
+                        f"Secondary provider quota reached (HTTP 429) at {request_path}.{suffix}",
+                        format_call_diagnostics(attempts),
+                    )
+                    break
+                if provider == "primary" and status == 429:
+                    delay = _extract_retry_delay(exc)
+                    suffix = f" Retry delay: {delay}." if delay else " Retry delay not specified."
+                    last_error = ModelUnavailableError(
+                        f"Gemini API client error: status 429 ({_get_status_text(exc)}).{suffix}",
+                        format_call_diagnostics(attempts),
+                    )
+                    break
+                transient = _is_timeout_error(exc) or (
+                    status is not None and 500 <= status <= 599
+                )
+                if transient and _record_provider_failure(
+                    provider, other_configured, cooldown_seconds
+                ):
+                    _record_attempt(
+                        attempts, label,
+                        f"skipped: provider cooldown for {cooldown_seconds:g} seconds after consecutive failures",
+                        time.perf_counter(),
+                    )
+                    break
+                if _is_timeout_error(exc) and timeout_retries < 1:
+                    timeout_retries += 1
+                    time.sleep(timeout_retries)
+                    continue
+                if status is not None and 500 <= status <= 599:
+                    if provider == "primary" and server_retries < _MAX_RETRIES:
+                        server_retries += 1
+                        time.sleep(server_retries)
+                        continue
+                    if provider == "secondary" and not other_configured and server_retries < _MAX_RETRIES:
+                        server_retries += 1
+                        time.sleep(server_retries)
+                        continue
+                break
+        if budget_exhausted:
+            break
 
-    if cache_enabled:
-        entry = {
-            "path": path,
-            "provider": "gemini",
-            "model": chosen_model,
-            "prompt": prompt,
-            "text": text,
-            "elapsed": elapsed,
-        }
-        if defer_cache:
-            _PENDING_CACHE_ENTRY.set(entry)
+    if budget_exhausted:
+        message = (
+            f"Model call time budget exhausted after {total_budget:g} seconds; "
+            "no further provider attempts were started."
+        )
+    elif isinstance(last_error, ModelUnavailableError):
+        message = str(last_error)
+    elif last_provider == "secondary" and secondary is not None and "primary" in order:
+        message = _secondary_failure_message(attempts, secondary)
+    elif last_provider == "primary" and last_error is not None:
+        status_code = _get_status_code(last_error)
+        if _is_client_error(last_error):
+            status_text = _get_status_text(last_error)
+            message = f"Gemini API client error: status {status_code or '4xx'} ({status_text})."
         else:
-            _save_response(**entry)
-
-    return text
+            message = f"Gemini API call failed after {sum(item['provider'] == 'Gemini' for item in attempts)} attempts."
+            if status_code:
+                message += f" HTTP {status_code}."
+    elif last_provider == "secondary":
+        outcome = attempts[-1]["outcome"] if attempts else "request failed"
+        message = f"Secondary provider request failed: {outcome}."
+    else:
+        message = "No configured model provider could complete the request."
+    raise ModelUnavailableError(message, format_call_diagnostics(attempts)) from None

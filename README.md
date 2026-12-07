@@ -78,6 +78,8 @@ The optional secondary model provider uses an OpenAI-compatible chat completions
 
 Optional secondary tuning uses `SECONDARY_LLM_REASONING_EFFORT` (`low`, `medium` or `high`) and `SECONDARY_LLM_MAX_TOKENS` (a positive integer). Leave either blank to omit it. `LLM_CACHE_DISABLED=1` disables response caching, and `MAX_MODEL_CALLS_PER_DAY` sets the positive global daily call cap (default 15). These values are read when each model call is made.
 
+`LLM_PROVIDER_ORDER` selects `primary,secondary` (default), `secondary,primary`, `primary` alone, or `secondary` alone. `LLM_TOTAL_BUDGET_SECONDS` sets the overall attempt-start budget (10–600 seconds, default 120); once spent, no new provider attempt begins. When another selected provider is available, two consecutive timeouts or 5xx failures put that provider in an in-memory cooldown for `PROVIDER_COOLDOWN_SECONDS` (default 300); set it to `0` to disable cooldowns. A successful call clears that provider's failure streak and cooldown.
+
 ### Frontend
 
 In a second terminal:

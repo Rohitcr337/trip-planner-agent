@@ -9,6 +9,12 @@ from backend.app import llm
 from backend.app.graph.nodes import _extract_json
 
 
+@pytest.fixture(autouse=True)
+def clear_provider_cooldowns():
+    llm._PROVIDER_FAILURE_STREAKS.clear()
+    llm._PROVIDER_COOLDOWNS.clear()
+
+
 @pytest.mark.parametrize("value", ["5", "60", "180"])
 def test_timeout_setting_is_read_at_call_time_and_accepts_bounds(monkeypatch, value):
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", value)
@@ -51,6 +57,101 @@ def test_secondary_tuning_is_sent_only_when_configured(monkeypatch):
 
 def test_json_mode_is_part_of_cache_key():
     assert llm._hash("p", "m", "gemini", False) != llm._hash("p", "m", "gemini", True)
+
+
+def test_provider_order_can_select_secondary_only(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", " secondary ")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    _enable_secondary(monkeypatch)
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": {"content": "backup"}}]}
+    with patch("backend.app.llm.genai.Client") as primary, patch(
+        "backend.app.llm.httpx.post", return_value=response
+    ) as secondary:
+        assert llm.ask("secondary only") == "backup"
+    primary.assert_not_called()
+    secondary.assert_called_once()
+
+
+def test_provider_order_can_select_secondary_first(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "secondary, primary")
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    _enable_secondary(monkeypatch)
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": {"content": "first"}}]}
+    with patch("backend.app.llm.genai.Client") as primary, patch(
+        "backend.app.llm.httpx.post", return_value=response
+    ) as secondary:
+        assert llm.ask("order") == "first"
+    primary.assert_not_called()
+    secondary.assert_called_once()
+
+
+def test_total_call_budget_prevents_a_late_retry(monkeypatch, tmp_path):
+    class Clock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+    clock = Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary")
+    monkeypatch.setenv("LLM_TOTAL_BUDGET_SECONDS", "10")
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+
+    def timeout(*args, **kwargs):
+        clock.now = 10.0
+        raise httpx.ReadTimeout("mock timeout")
+
+    with patch("backend.app.llm._call_api", side_effect=timeout) as call, \
+         patch("backend.app.llm.time.sleep"):
+        with pytest.raises(llm.ModelUnavailableError, match="time budget exhausted"):
+            llm.ask("budget")
+    assert call.call_count == 1
+
+
+def test_two_transient_failures_cool_provider_until_success(monkeypatch, tmp_path):
+    class Clock:
+        now = 100.0
+
+        def monotonic(self):
+            return self.now
+
+    clock = Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary,secondary")
+    monkeypatch.setenv("PROVIDER_COOLDOWN_SECONDS", "300")
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    _enable_secondary(monkeypatch)
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    unavailable = errors.ServerError(
+        503, {"error": {"code": 503, "message": "unavailable", "status": "UNAVAILABLE"}}
+    )
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": {"content": "backup"}}]}
+    with patch("backend.app.llm._call_api", side_effect=unavailable) as primary, \
+         patch("backend.app.llm.httpx.post", return_value=response) as secondary, \
+         patch("backend.app.llm.time.sleep"):
+        assert llm.ask("first failure") == "backup"
+        diagnostic = llm.format_call_diagnostics()
+        assert "provider cooldown for 300 seconds" in diagnostic
+        assert primary.call_count == 2
+        assert llm.ask("during cooldown") == "backup"
+        assert "skipped: provider cooldown" in llm.format_call_diagnostics()
+        assert primary.call_count == 2
+        clock.now += 301
+        with patch("backend.app.llm._call_api", return_value="primary success"):
+            assert llm.ask("provider recovers") == "primary success"
+        clock.now += 301
+        with patch("backend.app.llm._call_api", return_value="primary again") as recovered:
+            assert llm.ask("cooldown reset") == "primary again"
+        recovered.assert_called_once()
+    assert secondary.call_count == 2
 
 
 def test_primary_json_mode_retries_once_without_parameter(monkeypatch, tmp_path):
