@@ -116,6 +116,8 @@ Rules:
 - Do not include these places: {", ".join(request.get("avoid", [])) if request.get("avoid") else "none"}.
 - Plan exactly the requested number of days.
 - Costs, time slots, durations, city, dates, and the total estimate are added by the system; do not provide them.
+- Name only places or activities that appear in the numbered passages, and use each passage's own name for them.
+- Cite the numbered passage that names each stop; leave passage_ids empty for anything not named in a passage.
 - Every stop must list in passage_ids the numbers of the passages that support it, or [] if none do.
 - For each stop, set kind to sight, activity, food, or null, based on the section of its cited passage.
 - Do not include passage_text or copy full passages into a stop; include only a short excerpt when useful.

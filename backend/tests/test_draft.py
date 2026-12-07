@@ -234,6 +234,10 @@ def test_prompt_contains_request_passages_costs_and_feedback():
     assert "Previous draft" in prompt
     assert "true if the stop is mostly outdoors" in prompt
     assert "kind to sight, activity, food, or null" in prompt
+    assert "Name only places or activities that appear in the numbered passages" in prompt
+    assert "use each passage's own name for them" in prompt
+    assert "Cite the numbered passage that names each stop" in prompt
+    assert "leave passage_ids empty for anything not named in a passage" in prompt
 
 
 def test_prompt_recommends_indoor_stops_on_rainy_days():
