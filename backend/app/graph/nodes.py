@@ -37,6 +37,12 @@ logger = logging.getLogger(__name__)
 DRAFT_PASSAGE_K = 8
 DURATION_MINUTES_BY_KIND = {"sight": 90, "activity": 90, "food": 60, None: 90}
 TIME_SLOTS_BY_POSITION = ("morning", "afternoon", "evening", "evening")
+STOP_NAME_STOPWORDS = frozenset({
+    "the", "a", "an", "of", "and", "at", "in", "on", "to", "for",
+    "visit", "explore", "enjoy", "local", "time", "day", "trip",
+})
+SUPPORT_TOKEN_RATIO = 0.6
+MAX_EXCERPT_CHARS = 200
 
 
 class DraftResponseError(ValueError):
@@ -319,6 +325,61 @@ def fetch_node(state: TripState) -> TripState:
     return result
 
 
+def _support_tokens(value: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]+", value.casefold())
+    result = []
+    for token in tokens:
+        if token in STOP_NAME_STOPWORDS:
+            continue
+        if len(token) > 4 and token.endswith("ies"):
+            token = token[:-3] + "y"
+        elif len(token) > 3 and token.endswith(("ches", "shes", "sses", "xes", "zes")):
+            token = token[:-2]
+        elif len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+            token = token[:-1]
+        result.append(token)
+    return result
+
+
+def support_check(stop_name: str, passage_text: str) -> bool:
+    """Check whether passage text supports the normalized stop name."""
+    name_tokens = _support_tokens(stop_name)
+    passage_tokens = _support_tokens(passage_text)
+    if not name_tokens or not passage_tokens:
+        return False
+    words = re.findall(r"[a-z0-9]+", passage_text.casefold())
+    name_words = re.findall(r"[a-z0-9]+", stop_name.casefold())
+    phrase_found = any(
+        words[index:index + len(name_words)] == name_words
+        for index in range(len(words) - len(name_words) + 1)
+    )
+    present = set(passage_tokens)
+    return phrase_found or sum(token in present for token in name_tokens) / len(name_tokens) >= SUPPORT_TOKEN_RATIO
+
+
+def _support_score(stop_name: str, passage_text: str) -> float:
+    name_tokens = _support_tokens(stop_name)
+    if not name_tokens:
+        return 0.0
+    present = set(_support_tokens(passage_text))
+    return sum(token in present for token in name_tokens) / len(name_tokens)
+
+
+def _support_excerpt(stop_name: str, passage_text: str) -> str:
+    """Choose the strongest-overlap complete sentence, up to the excerpt limit."""
+    name_tokens = set(_support_tokens(stop_name))
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", passage_text.strip())
+    ranked = sorted(
+        ((sum(token in set(_support_tokens(sentence)) for token in name_tokens), index, sentence.strip())
+         for index, sentence in enumerate(sentences)),
+        key=lambda item: (-item[0], item[1]),
+    )
+    for overlap, _, sentence in ranked:
+        if overlap and len(sentence) <= MAX_EXCERPT_CHARS:
+            return sentence
+    return ""
+
+
 def draft_node(state: TripState) -> TripState:
     """Create and verify a structured itinerary draft from retrieved evidence."""
     t0 = time.perf_counter()
@@ -467,6 +528,23 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
                     "wrong_shape", f"{path}.kind must be sight, activity, food, or null"
                 )
             valid_ids = sorted({value for value in passage_ids if 1 <= value <= len(passages)})
+            if state.get("fake_model") is None:
+                valid_ids = [
+                    passage_id for passage_id in valid_ids
+                    if support_check(name, str(passages[passage_id - 1].get("text", "")))
+                ]
+                if not valid_ids:
+                    candidates = [
+                        (index, passage)
+                        for index, passage in enumerate(passages, start=1)
+                        if support_check(name, str(passage.get("text", "")))
+                    ]
+                    if candidates:
+                        best_id, _ = max(
+                            candidates,
+                            key=lambda item: _support_score(name, str(item[1].get("text", ""))),
+                        )
+                        valid_ids = [best_id]
             resolved_kind = (
                 kind_from_section(passages[valid_ids[0] - 1].get("section"))
                 if valid_ids else kind
@@ -490,7 +568,9 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> dict:
                 ],
                 "unverified": not valid_ids,
                 "excerpt": (
-                    excerpt_for_stop(name, passages[valid_ids[0] - 1], request["destination"])
+                    _support_excerpt(name, str(passages[valid_ids[0] - 1].get("text", "")))
+                    if valid_ids and state.get("fake_model") is None
+                    else excerpt_for_stop(name, passages[valid_ids[0] - 1], request["destination"])
                     if valid_ids else ""
                 ),
                 "lat": None,

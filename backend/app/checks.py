@@ -15,6 +15,7 @@ MAX_LEG_MINUTES = 60
 MAX_DAY_TRAVEL_MINUTES = 180
 MAX_ACTIVE_MINUTES = {"relaxed": 420, "packed": 660}
 MAX_STOPS_PER_DAY = {"relaxed": 3, "packed": 5}
+MAX_UNVERIFIED_SHARE = 0.34
 
 
 class CheckResult(NamedTuple):
@@ -203,6 +204,29 @@ def check_avoid(draft: dict, request: dict) -> CheckResult:
     return CheckResult(True, "No avoided places appear in the plan.")
 
 
+def check_grounding(draft: dict, passages: list[dict]) -> CheckResult:
+    """Require most stops to be grounded in retrieved guide passages."""
+    if not passages:
+        return CheckResult(True, "skipped: no retrieved passages were available for grounding.")
+    stops = [
+        (day.get("day", day_index), stop)
+        for day_index, day in enumerate(_days(draft), 1)
+        for stop in day.get("stops", [])
+    ]
+    unverified = [
+        f"Day {day_number}, {stop.get('name', 'unnamed stop')}"
+        for day_number, stop in stops if stop.get("unverified")
+    ]
+    share = len(unverified) / len(stops) if stops else 0.0
+    if share > MAX_UNVERIFIED_SHARE:
+        return CheckResult(
+            False,
+            f"{len(unverified)} of {len(stops)} stops ({share:.0%}) lack supporting passages: "
+            f"{', '.join(unverified)}. Prefer places named in the numbered passages.",
+        )
+    return CheckResult(True, f"{len(unverified)} of {len(stops)} stop(s) lack supporting passages.")
+
+
 def run_checks(state: dict[str, Any]) -> list[dict[str, Any]]:
     draft = state.get("draft")
     if draft is None:
@@ -217,5 +241,6 @@ def run_checks(state: dict[str, Any]) -> list[dict[str, Any]]:
             ("logistics", check_logistics(draft, request, live_data)),
             ("sources", check_sources(draft)),
             ("avoid", check_avoid(draft, request)),
+            ("grounding", check_grounding(draft, state.get("passages") or [])),
         )
     ]

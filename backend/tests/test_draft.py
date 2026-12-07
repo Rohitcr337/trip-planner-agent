@@ -1,7 +1,7 @@
 import json
 from unittest.mock import patch
 
-from backend.app.graph.nodes import draft_node
+from backend.app.graph.nodes import draft_node, support_check
 from backend.app.itinerary import attach_weather, build_draft_prompt
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS, kind_from_section
 
@@ -105,7 +105,64 @@ def test_draft_node_validates_and_fills_sources():
     assert "passage_text" not in stop
 
 
-def test_invalid_passage_ids_and_empty_citations_are_unverified():
+def _support_answer(name, passage_ids):
+    return json.dumps({"days": [{"day": 1, "stops": [{
+        "name": name, "area": "Jaipur", "kind": "sight", "outdoor": None,
+        "passage_ids": passage_ids, "notes": "Note.",
+    }]}], "assumptions": []})
+
+
+def test_unsupported_citation_is_removed_and_stop_becomes_unverified():
+    passages = [{**_state()["passages"][0], "text": "Bargaining for water sports is common near the coast."}]
+    response = _support_answer("Sunset Beach Relaxation", [1])
+    with patch("backend.app.graph.nodes.ask", return_value=response):
+        stop = draft_node(_state(passages=passages))["draft"]["days"][0]["stops"][0]
+    assert stop["passage_ids"] == []
+    assert stop["sources"] == []
+    assert stop["excerpt"] == ""
+    assert stop["unverified"] is True
+
+
+def test_unsupported_citation_is_reassigned_to_best_supporting_passage():
+    passages = [
+        {"text": "Water sports are popular in this area.", "section": "Do", "source_name": "Other", "source_url": "https://example.test/other"},
+        {"text": "Amber Fort stands above the town. The Amber Fort is a major historic landmark.", "section": "See", "source_name": "Fort Guide", "source_url": "https://example.test/fort"},
+    ]
+    with patch("backend.app.graph.nodes.ask", return_value=_support_answer("Amber Fort", [1])):
+        stop = draft_node(_state(passages=passages))["draft"]["days"][0]["stops"][0]
+    assert stop["passage_ids"] == [2]
+    assert stop["sources"][0]["source_name"] == "Fort Guide"
+    assert stop["excerpt"] == "Amber Fort stands above the town."
+    assert stop["unverified"] is False
+
+
+def test_support_check_handles_plural_punctuation_and_name_stopwords():
+    assert support_check("The Amber Forts!", "Amber Fort is among the historic forts.")
+    assert not support_check("Sunset Beach Relaxation", "Bargaining for water sports is common.")
+
+
+def test_mostly_unsupported_draft_fails_grounding_check():
+    from backend.app.checks import check_grounding
+
+    draft = {"days": [{"day": 1, "stops": [
+        {"name": "Amber Fort", "unverified": False},
+        {"name": "Coast Break", "unverified": True},
+        {"name": "Sunset Rest", "unverified": True},
+    ]}]}
+    result = check_grounding(draft, [{"text": "Amber Fort."}])
+    assert not result.passed
+    assert "Coast Break" in result.reason and "Sunset Rest" in result.reason
+    assert "Prefer places named in the numbered passages" in result.reason
+
+
+def test_fake_model_path_is_not_rejected_by_support_filter():
+    state = _state(fake_model=lambda prompt: _support_answer("Made Up Stop", [1]))
+    stop = draft_node(state)["draft"]["days"][0]["stops"][0]
+    assert stop["passage_ids"] == [1]
+    assert stop["unverified"] is False
+
+
+def test_invalid_passage_ids_are_reassigned_from_retrieved_evidence():
     with patch(
         "backend.app.graph.nodes.ask",
         return_value=_draft_json([0, 2, -1]),
@@ -113,9 +170,9 @@ def test_invalid_passage_ids_and_empty_citations_are_unverified():
         result = draft_node(_state())
 
     stop = result["draft"]["days"][0]["stops"][0]
-    assert stop["passage_ids"] == []
-    assert stop["sources"] == []
-    assert stop["unverified"] is True
+    assert stop["passage_ids"] == [1]
+    assert stop["sources"][0]["source_name"] == "Made-up guide"
+    assert stop["unverified"] is False
 
 
 def test_no_passages_makes_every_stop_unverified():
