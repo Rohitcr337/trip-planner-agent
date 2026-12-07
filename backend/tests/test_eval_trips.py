@@ -45,6 +45,11 @@ def test_summary_metrics_use_completed_trip_values():
         "mean_revisions": 0.5,
         "unverified_stop_rate": 1 / 3,
         "unsupported_stop_rate": 1 / 3,
+        "candidate_stop_rate": 0.0,
+        "duplicate_stops": 0,
+        "mean_duplicate_stops_per_plan": 0.0,
+        "stops_without_kind": 0,
+        "stop_kind_missing_rate": 0.0,
         "empty_days": 1,
         "mean_seconds": 3.0,
     }
@@ -172,6 +177,18 @@ def test_record_reports_unsupported_stops_and_rate():
     row = eval_trips._record({"id": "grounding", **state["request"]}, state, 1.0, 0)
     assert row["unsupported_stops"] == 1
     assert row["unsupported_stop_rate"] == 0.5
+
+
+def test_record_reports_candidate_coverage_duplicates_and_missing_kind():
+    state = _state(stops=[
+        {"name": "Amber Fort", "candidate_id": 1, "kind": "sight", "est_cost_inr": 1},
+        {"name": "amber fort", "candidate_id": 2, "kind": "sight", "est_cost_inr": 1},
+        {"name": "Unclassified", "candidate_id": None, "kind": None, "est_cost_inr": 1},
+    ])
+    row = eval_trips._record({"id": "metrics", **state["request"]}, state, 1.0, 0)
+    assert row["candidate_stop_rate"] == 2 / 3
+    assert row["duplicate_stops"] == 1
+    assert row["stops_without_kind"] == 1
 
 
 def test_resume_retries_no_draft_rows_but_skips_drafted_rows(tmp_path):

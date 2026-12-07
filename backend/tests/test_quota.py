@@ -7,6 +7,7 @@ from backend.app import llm
 
 
 def test_quota_counts_real_attempts_but_not_cache_hits(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAX_MODEL_CALLS_PER_DAY", "2")
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setattr(quota, "CACHE_DIR", tmp_path / "quota")
     monkeypatch.setattr(quota, "MAX_MODEL_CALLS_PER_DAY", 2)

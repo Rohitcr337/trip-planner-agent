@@ -13,6 +13,10 @@ os.environ["DEMO_MODE"] = "0"
 os.environ["USE_GEOCODING"] = "0"
 os.environ["USE_OSRM"] = "0"
 os.environ["PER_USER_DAILY_CALLS"] = "5"
+os.environ["MAX_MODEL_CALLS_PER_DAY"] = "15"
+os.environ["LLM_PROVIDER_ORDER"] = "primary,secondary"
+os.environ["LLM_TOTAL_BUDGET_SECONDS"] = "120"
+os.environ["PROVIDER_COOLDOWN_SECONDS"] = "300"
 
 REAL_INDEX_DIR = Path(__file__).resolve().parents[2] / "index"
 

@@ -18,13 +18,16 @@ It plans the 18 examples in `eval/trips.json`, saves the per-trip data to `eval/
 | Mean revisions | 0.33 |
 | Unverified stops | 0.0% |
 | Unsupported stop rate | 0.0% |
-| Empty days | 5 |
-| Mean planning time | 0.07 seconds |
+| Stops from named candidates | 77.2% |
+| Duplicate stops | 0 (0.00 per plan) |
+| Stops without kind | 0 (0.0%) |
+| Empty days | 4 |
+| Mean planning time | 0.08 seconds |
 | Real model calls | 0 |
 
-The two deliberately tight budgets (Jaipur and Chennai) remained over budget after the three-revision limit. The offline sample also left five days empty, which the per-trip output makes visible. This run checks the evaluation plumbing and repeatable sample path; it does not measure real model quality. The `--no-retrieval` mode is available for comparison, but was not run for this recorded result.
+The two deliberately tight budgets (Jaipur and Chennai) remained over budget after the three-revision limit. The offline sample also left four days empty, which the per-trip output makes visible. This run checks the evaluation plumbing and repeatable sample path; it does not measure real model quality. The `--no-retrieval` mode is available for comparison, but was not run for this recorded result.
 
-The unsupported stop rate is the share of planned stops that the code could not connect to any retrieved passage supporting the stop's name. A citation by itself does not count as support: the stop name must appear in the passage or enough of its meaningful name words must match. This rate is shown per trip and in the overall summary alongside the unverified-stop count.
+The unsupported stop rate is the share of planned stops that the code could not connect to any retrieved passage supporting the stop's name. A citation by itself does not count as support: the stop name must appear in the passage or enough of its meaningful name words must match. The candidate rate shows the share selected from the numbered, parser-derived candidate list. Duplicate stops count repeated normalized names in one plan; “stops without kind” counts stops missing the code-derived sight, activity or food label. These measures appear per trip and in the overall summary.
 
 ## Running other modes
 

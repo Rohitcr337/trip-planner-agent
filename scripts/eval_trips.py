@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tempfile
 import time
@@ -28,7 +29,7 @@ from backend.app.quota import (
 
 TRIPS_PATH = PROJECT_ROOT / "eval" / "trips.json"
 RESULTS_DIR = PROJECT_ROOT / "eval"
-REQUIRED_CHECKS = ("budget", "logistics", "sources", "avoid", "grounding")
+REQUIRED_CHECKS = ("budget", "logistics", "sources", "avoid", "grounding", "candidate_selection")
 CALLS_PER_TRIP_ESTIMATE = 3
 
 
@@ -71,6 +72,9 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
     unsupported = sum(
         row.get("unsupported_stops", row["unverified_stops"]) for row in drafted
     )
+    candidate_stops = sum(row.get("candidate_stops", 0) for row in drafted)
+    duplicate_stops = sum(row.get("duplicate_stops", 0) for row in drafted)
+    stops_without_kind = sum(row.get("stops_without_kind", 0) for row in drafted)
     return {
         "trips": count,
         "drafted_trips": drafted_count,
@@ -80,6 +84,11 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "mean_revisions": sum(row["revisions"] for row in drafted) / drafted_count if drafted_count else 0.0,
         "unverified_stop_rate": unverified / stop_count if stop_count else 0.0,
         "unsupported_stop_rate": unsupported / stop_count if stop_count else 0.0,
+        "candidate_stop_rate": candidate_stops / stop_count if stop_count else 0.0,
+        "duplicate_stops": duplicate_stops,
+        "mean_duplicate_stops_per_plan": duplicate_stops / drafted_count if drafted_count else 0.0,
+        "stops_without_kind": stops_without_kind,
+        "stop_kind_missing_rate": stops_without_kind / stop_count if stop_count else 0.0,
         "empty_days": sum(sum(stops == 0 for stops in row["stops_per_day"]) for row in drafted),
         "mean_seconds": sum(row["seconds"] for row in results) / count if count else 0.0,
     }
@@ -93,6 +102,9 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
         "passages": [],
         "live_data": {},
         "draft": None,
+        "candidates": [],
+        "candidate_issues": [],
+        "interest_passage_count": 0,
         "feedback": [],
         "revisions": 0,
         "checks": [],
@@ -131,13 +143,24 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
 def _record(spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: int) -> dict[str, Any]:
     checks = {item["name"]: bool(item["passed"]) for item in state.get("checks", [])}
     for name in REQUIRED_CHECKS:
-        checks.setdefault(name, False)
+        checks.setdefault(name, name == "candidate_selection")
     draft_value = state.get("draft")
     has_draft = draft_value is not None
     all_passed = has_draft and all(checks[name] for name in REQUIRED_CHECKS)
     draft = draft_value or {}
     days = draft.get("days") or []
     stops = [stop for day in days for stop in day.get("stops", [])]
+    names = [
+        re.sub(r"[^a-z0-9]+", " ", str(stop.get("name", "")).casefold()).strip()
+        for stop in stops
+    ]
+    seen_names: set[str] = set()
+    duplicate_count = 0
+    for name in names:
+        if name and name in seen_names:
+            duplicate_count += 1
+        elif name:
+            seen_names.add(name)
     request = state.get("request") or _resolve_trip(spec)
     costs = (state.get("live_data") or {}).get("costs") or {}
     breakdown = trip_cost_breakdown(draft, request, costs)
@@ -153,6 +176,10 @@ def _record(spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: 
         "unverified_stops": sum(bool(stop.get("unverified")) for stop in stops),
         "unsupported_stops": sum(bool(stop.get("unverified")) for stop in stops),
         "unsupported_stop_rate": sum(bool(stop.get("unverified")) for stop in stops) / len(stops) if stops else 0.0,
+        "candidate_stops": sum(stop.get("candidate_id") is not None for stop in stops),
+        "candidate_stop_rate": sum(stop.get("candidate_id") is not None for stop in stops) / len(stops) if stops else 0.0,
+        "duplicate_stops": duplicate_count,
+        "stops_without_kind": sum(not stop.get("kind") for stop in stops),
         "stops_per_day": [len(day.get("stops", [])) for day in days],
         "estimate_inr": breakdown["estimate_inr"],
         "budget_inr": request.get("budget"),
@@ -173,6 +200,9 @@ def _read_existing(path: Path, mode: str, no_retrieval: bool) -> list[dict[str, 
                 or (
                     all(name in row.get("checks", {}) for name in REQUIRED_CHECKS)
                     and "unsupported_stop_rate" in row
+                    and "candidate_stop_rate" in row
+                    and "duplicate_stops" in row
+                    and "stops_without_kind" in row
                 )
             ]
     except (OSError, ValueError, AttributeError):
@@ -264,8 +294,8 @@ def _print_report(
     total = total_trips if total_trips is not None else len(results)
     no_draft = sum(_status(row) == "no_draft" for row in results)
     print(f"Trips without a draft: {no_draft} of {total}")
-    print("| Trip | Status / cause | Checks (budget/logistics/sources/avoid/grounding) | Revisions | Unresolved | Unverified | Unsupported rate | Stops/day | Estimate / budget (INR) | Seconds | Calls |")
-    print("|---|---|---|---:|---|---:|---|---:|---:|---:|")
+    print("| Trip | Status / cause | Checks | Revisions | Unresolved | Unverified | Unsupported rate | Candidate rate | Duplicates | No kind | Stops/day | Estimate / budget (INR) | Seconds | Calls |")
+    print("|---|---|---|---:|---|---:|---:|---:|---:|---:|---|---:|---:|---:|")
     for row in results:
         checks = "/".join("PASS" if row.get("checks", {}).get(name, False) else "FAIL" for name in REQUIRED_CHECKS)
         unresolved = "; ".join(row["unresolved"]) or "-"
@@ -279,7 +309,7 @@ def _print_report(
             "unsupported_stop_rate",
             row.get("unverified_stops", 0) / stop_count if stop_count else 0.0,
         )
-        print(f"| {row['id']} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {row['unverified_stops']} | {unsupported_rate:.1%} | {','.join(map(str, row['stops_per_day']))} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
+        print(f"| {row['id']} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {row['unverified_stops']} | {unsupported_rate:.1%} | {row.get('candidate_stop_rate', 0.0):.1%} | {row.get('duplicate_stops', 0)} | {row.get('stops_without_kind', 0)} | {','.join(map(str, row['stops_per_day']))} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
     summary = summarize(results)
     print("\nSummary")
     print(f"Trips without a draft: {no_draft} of {total}")
@@ -289,6 +319,9 @@ def _print_report(
     print(f"Mean revisions: {summary['mean_revisions']:.2f}")
     print(f"Unverified stop rate: {summary['unverified_stop_rate']:.1%}")
     print(f"Unsupported stop rate: {summary['unsupported_stop_rate']:.1%}")
+    print(f"Stops from named candidates: {summary['candidate_stop_rate']:.1%}")
+    print(f"Duplicate stops: {summary['duplicate_stops']} ({summary['mean_duplicate_stops_per_plan']:.2f} per plan)")
+    print(f"Stops without kind: {summary['stops_without_kind']} ({summary['stop_kind_missing_rate']:.1%})")
     print(f"Empty days: {summary['empty_days']}")
     print(f"Mean seconds: {summary['mean_seconds']:.2f}")
     if mode == "live" and no_draft > total / 2:
