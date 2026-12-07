@@ -31,4 +31,6 @@ Use `--no-retrieval` to run the same trips without guide passages. It writes a s
 .\.venv\Scripts\python.exe -m scripts.eval_trips --live
 ```
 
-Completed trips are saved as they finish. If the cap is reached, the run stops and a later run skips trips already present in the results file. Live mode can spend model quota; no live run was used for the figures above.
+Each row records `planned`, `checks_failed`, or `no_draft`; a `no_draft` row includes the provider failure cause. Pass rates use only trips that received a draft, and the summary begins with the number of trips without one. If more than half the live trips have no draft, the report says `Evaluation not meaningful: the model was unavailable` and writes only `eval/results_live_partial.json`; `eval/results_live.json` is written only when every trip got a draft. Partial results are resumable: trips with drafts are skipped, while trips without drafts are retried.
+
+Live evaluation will not start another trip when fewer than `CALLS_PER_TRIP_ESTIMATE` (3 by default) calls remain under the global daily cap. If the cap is hit during a trip, completed rows remain in the partial file for the next run. Live mode can spend model quota; no live run was used for the figures above.

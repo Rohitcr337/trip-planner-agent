@@ -27,15 +27,19 @@ def _state(revisions=0, passed=True, stops=None):
 
 def test_summary_metrics_use_completed_trip_values():
     first = {
+        "status": "planned",
         "all_checks_passed": True, "revisions": 0, "unverified_stops": 1,
         "stops_per_day": [2, 0], "seconds": 2.0,
     }
     second = {
+        "status": "planned",
         "all_checks_passed": True, "revisions": 1, "unverified_stops": 0,
         "stops_per_day": [1], "seconds": 4.0,
     }
     assert eval_trips.summarize([first, second]) == {
         "trips": 2,
+        "drafted_trips": 2,
+        "trips_without_draft": 0,
         "first_draft_pass_rate": 0.5,
         "pass_after_revision_rate": 0.5,
         "mean_revisions": 0.5,
@@ -47,7 +51,7 @@ def test_summary_metrics_use_completed_trip_values():
 
 def test_live_stops_at_cap_and_resumes_by_skipping_saved_trips(tmp_path):
     trips = [{"id": f"trip-{index}"} for index in range(3)]
-    count = {"value": 14}
+    count = {"value": 12}
     seen = []
 
     def planner(trip, offline, no_retrieval):
@@ -63,7 +67,9 @@ def test_live_stops_at_cap_and_resumes_by_skipping_saved_trips(tmp_path):
     assert stopped is True
     assert [row["id"] for row in saved] == ["trip-0"]
     assert saved[0]["real_model_calls"] == 1
-    assert json.loads(output_path.read_text())["stopped_at_daily_cap"] is True
+    partial_path = eval_trips._partial_path(output_path)
+    assert json.loads(partial_path.read_text())["stopped_at_daily_cap"] is True
+    assert not output_path.exists()
 
     count["value"] = 0
     seen.clear()
@@ -74,6 +80,7 @@ def test_live_stops_at_cap_and_resumes_by_skipping_saved_trips(tmp_path):
     assert stopped is False
     assert seen == ["trip-1", "trip-2"]
     assert [row["id"] for row in resumed] == ["trip-0", "trip-1", "trip-2"]
+    assert output_path.exists()
 
 
 def test_mid_trip_cap_failure_keeps_completed_results_for_resume(tmp_path):
@@ -128,4 +135,78 @@ def test_no_retrieval_flag_is_passed_to_planner(tmp_path):
         [{"id": "test"}], "offline", True, tmp_path / "out.json", planner=planner,
     )
     assert seen == [(True, True)]
+
+
+def test_no_draft_status_records_cause_and_pass_rates_exclude_it():
+    state = _state()
+    state["draft"] = None
+    state["draft_error"] = "Gemini timeout"
+    row = eval_trips._record(
+        {"id": "missing", **state["request"]}, state, 1.0, 2
+    )
+    assert row["status"] == "no_draft"
+    assert row["cause"] == "Gemini timeout"
+    summary = eval_trips.summarize([row, {
+        "status": "planned", "all_checks_passed": True, "revisions": 0,
+        "unverified_stops": 0, "stops_per_day": [1], "seconds": 1.0,
+    }])
+    assert summary["trips_without_draft"] == 1
+    assert summary["first_draft_pass_rate"] == 1.0
+
+
+def test_resume_retries_no_draft_rows_but_skips_drafted_rows(tmp_path):
+    trips = [{"id": "planned"}, {"id": "unavailable"}]
+    path = tmp_path / "results_live.json"
+
+    def first_run(trip, offline, no_retrieval):
+        if trip["id"] == "unavailable":
+            return {**_state(), "draft": None, "draft_error": "secondary timeout"}, 0.2
+        return _state(), 0.1
+
+    eval_trips.evaluate(
+        trips, "live", False, path, planner=first_run, quota_count=lambda: 0
+    )
+    calls = []
+
+    def second_run(trip, offline, no_retrieval):
+        calls.append(trip["id"])
+        return _state(), 0.3
+
+    rows, stopped = eval_trips.evaluate(
+        trips, "live", False, path, planner=second_run, quota_count=lambda: 0
+    )
+    assert calls == ["unavailable"]
+    assert stopped is False
+    assert [row["status"] for row in rows] == ["planned", "planned"]
+
+
+def test_more_than_half_without_draft_writes_only_partial_and_warns(tmp_path, capsys):
+    trips = [{"id": str(index)} for index in range(3)]
+    path = tmp_path / "results_live.json"
+
+    def unavailable(trip, offline, no_retrieval):
+        return {**_state(), "draft": None, "draft_error": "provider timeout"}, 1.0
+
+    rows, stopped = eval_trips.evaluate(
+        trips, "live", False, path, planner=unavailable, quota_count=lambda: 0
+    )
+    eval_trips._print_report(rows, stopped, mode="live", total_trips=len(trips))
+    output = capsys.readouterr().out
+    assert "Trips without a draft: 3 of 3" in output
+    assert "Evaluation not meaningful: the model was unavailable" in output
+    assert eval_trips._partial_path(path).exists()
+    assert not path.exists()
+
+
+def test_live_does_not_start_trip_with_too_few_estimated_calls_left(tmp_path):
+    trips = [{"id": "trip-0"}]
+    called = []
+    rows, stopped = eval_trips.evaluate(
+        trips, "live", False, tmp_path / "results_live.json",
+        planner=lambda *args: (called.append(args) or (_state(), 0.1)),
+        quota_count=lambda: 13,
+    )
+    assert rows == []
+    assert stopped is True
+    assert called == []
 
