@@ -203,6 +203,7 @@ def plan_intake(body: IntakeRequest):
         "passages": [],
         "live_data": {},
         "draft": None,
+        "provider_info": None,
         "feedback": [],
         "revisions": 0,
         "checks": [],
@@ -306,6 +307,9 @@ def _planning_event_stream(
             "avoid": request.avoid,
             "costs_are_estimates": True,
             "demo": demo,
+            "provider": (current.get("provider_info") or {}).get(
+                "name", "offline" if demo else "gemini"
+            ),
             "remaining_calls": remaining_calls,
         })
     except (ModelCallLimitReached, UserModelCallLimitReached):

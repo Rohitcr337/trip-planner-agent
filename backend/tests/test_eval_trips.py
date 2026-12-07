@@ -44,9 +44,19 @@ def test_summary_metrics_use_completed_trip_values():
         "pass_after_revision_rate": 0.5,
         "mean_revisions": 0.5,
         "unverified_stop_rate": 1 / 3,
+        "unsupported_stop_rate": 1 / 3,
         "empty_days": 1,
         "mean_seconds": 3.0,
     }
+
+
+def test_old_completed_rows_without_grounding_metrics_are_rechecked(tmp_path):
+    path = tmp_path / "results_offline.json"
+    path.write_text(json.dumps({
+        "mode": "offline", "no_retrieval": False,
+        "results": [{"id": "old", "status": "planned", "checks": {"budget": True}}],
+    }), encoding="utf-8")
+    assert eval_trips._read_existing(path, "offline", False) == []
 
 
 def test_live_stops_at_cap_and_resumes_by_skipping_saved_trips(tmp_path):
@@ -152,6 +162,16 @@ def test_no_draft_status_records_cause_and_pass_rates_exclude_it():
     }])
     assert summary["trips_without_draft"] == 1
     assert summary["first_draft_pass_rate"] == 1.0
+
+
+def test_record_reports_unsupported_stops_and_rate():
+    state = _state(stops=[
+        {"name": "Supported", "est_cost_inr": 1, "unverified": False},
+        {"name": "Unsupported", "est_cost_inr": 1, "unverified": True},
+    ])
+    row = eval_trips._record({"id": "grounding", **state["request"]}, state, 1.0, 0)
+    assert row["unsupported_stops"] == 1
+    assert row["unsupported_stop_rate"] == 0.5
 
 
 def test_resume_retries_no_draft_rows_but_skips_drafted_rows(tmp_path):

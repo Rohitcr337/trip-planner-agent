@@ -17,11 +17,14 @@ It plans the 18 examples in `eval/trips.json`, saves the per-trip data to `eval/
 | All checks passed after revision | 0 / 18 (0.0%) |
 | Mean revisions | 0.33 |
 | Unverified stops | 0.0% |
+| Unsupported stop rate | 0.0% |
 | Empty days | 5 |
 | Mean planning time | 0.07 seconds |
 | Real model calls | 0 |
 
 The two deliberately tight budgets (Jaipur and Chennai) remained over budget after the three-revision limit. The offline sample also left five days empty, which the per-trip output makes visible. This run checks the evaluation plumbing and repeatable sample path; it does not measure real model quality. The `--no-retrieval` mode is available for comparison, but was not run for this recorded result.
+
+The unsupported stop rate is the share of planned stops that the code could not connect to any retrieved passage supporting the stop's name. A citation by itself does not count as support: the stop name must appear in the passage or enough of its meaningful name words must match. This rate is shown per trip and in the overall summary alongside the unverified-stop count.
 
 ## Running other modes
 
@@ -33,4 +36,4 @@ Use `--no-retrieval` to run the same trips without guide passages. It writes a s
 
 Each row records `planned`, `checks_failed`, or `no_draft`; a `no_draft` row includes the provider failure cause. Pass rates use only trips that received a draft, and the summary begins with the number of trips without one. If more than half the live trips have no draft, the report says `Evaluation not meaningful: the model was unavailable` and writes only `eval/results_live_partial.json`; `eval/results_live.json` is written only when every trip got a draft. Partial results are resumable: trips with drafts are skipped, while trips without drafts are retried.
 
-Live evaluation will not start another trip when fewer than `CALLS_PER_TRIP_ESTIMATE` (3 by default) calls remain under the global daily cap. If the cap is hit during a trip, completed rows remain in the partial file for the next run. Live mode can spend model quota; no live run was used for the figures above.
+Live evaluation will not start another trip when fewer than `CALLS_PER_TRIP_ESTIMATE` (3 by default) calls remain under the global daily cap. If the cap is hit during a trip, completed rows remain in the partial file for the next run. Live mode can spend model quota; no aggregate live-evaluation results have been recorded.

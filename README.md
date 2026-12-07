@@ -18,10 +18,13 @@ trip form -> intake -> retrieve guide passages -> fetch weather/costs
 - Demo mode with deterministic sample plans and no model-provider call.
 - Weather and estimated cost data when configured and available.
 - Itinerary checks, revision feedback, unresolved warnings and stop coordinates.
+- Passage support checking: citations are verified against retrieved text, and unsupported stops can be marked for revision.
 - Email and password accounts with hashed passwords and bearer-token sessions.
 - Saved trips with a draft-to-approved flow: save a plan, approve it, list, reopen and delete trips private to their owner.
 - Live planning requires login and has a per-user daily allowance; demo mode stays open.
 - React UI with progress streaming, cost summary, map, citations, checks and stop swapping.
+
+The planning result identifies the provider used for its final draft, and the whole-trip evaluation reports the share of stop names that could not be supported by retrieved passages. Offline figures verify the sample planning path and reporting; they do not measure live model quality.
 
 ## Tech stack
 

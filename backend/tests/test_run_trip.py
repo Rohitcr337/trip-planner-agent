@@ -88,12 +88,13 @@ def test_offline_fake_also_handles_revision_prompts():
         "--city", "Goa", "--days", "1", "--budget", "1",
         "--interests", "beach", "--no-weather",
     ])
+    lines = []
     with patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
          patch("backend.app.graph.nodes.load_costs", return_value=COSTS), \
          patch("backend.app.graph.nodes.geocode", return_value=None), \
          patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")), \
          patch("scripts.run_trip.real_ask", side_effect=AssertionError("unexpected model call")):
-        result = run_trip(args, output=lambda line: None)
+        result = run_trip(args, output=lines.append)
     assert result["revisions"] == 3
     assert result["draft"]["days"][0]["stops"][0]["name"] == "Amber Fort"
     assert result["draft"]["days"][0]["stops"][0]["kind"] == "sight"
@@ -137,13 +138,15 @@ def test_live_runner_uses_structured_request_without_intake_model_call():
             "kind": "sight", "passage_ids": [1],
         }]}],
     })
+    output = []
     with patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
          patch("backend.app.graph.nodes.load_costs", return_value=COSTS), \
          patch("backend.app.graph.nodes.geocode", return_value=None), \
          patch("scripts.run_trip.real_ask", return_value=model_response) as model:
-        result = run_trip(args, output=lambda line: None)
+        result = run_trip(args, output=output.append)
 
     model.assert_called_once()
     assert "Create a travel itinerary" in model.call_args.args[0]
     assert "Parse the user's trip request" not in model.call_args.args[0]
     assert result["draft"] is not None
+    assert any(line.startswith("Provider: gemini ") for line in output)

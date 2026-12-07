@@ -25,6 +25,9 @@ class TripState(TypedDict):
     # Draft itinerary produced by the draft node; None until first draft.
     draft: dict | None
 
+    # Provider and model name that produced the current draft (never credentials).
+    provider_info: dict[str, str] | None
+
     # Reasons why the current draft failed checks; cleared on each revision.
     feedback: list[str]
 

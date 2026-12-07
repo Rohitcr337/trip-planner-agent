@@ -77,6 +77,7 @@ def test_plan_streams_each_graph_step_and_final_result(tmp_path, monkeypatch):
     assert event_name == "result"
     assert result["draft"]["city"] == "Jaipur"
     assert result["avoid"] == ["Hawa Mahal"]
+    assert result["provider"] == "gemini"
     assert result["city_center"] == {"lat": 26.9124, "lon": 75.7873}
     assert result["cost_breakdown"] == {
         "stops_inr": 10.0,

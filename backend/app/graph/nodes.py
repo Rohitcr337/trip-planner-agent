@@ -7,6 +7,7 @@ Each node logs: node name, short input, short output, seconds taken.
 """
 import json
 import logging
+import os
 import re
 import time
 from datetime import date, timedelta
@@ -26,6 +27,7 @@ from backend.app.llm import (
     discard_response_cache,
     format_call_diagnostics,
     last_model_text,
+    last_model_info,
     mark_last_call_outcome,
     reset_call_diagnostics,
 )
@@ -43,6 +45,15 @@ STOP_NAME_STOPWORDS = frozenset({
 })
 SUPPORT_TOKEN_RATIO = 0.6
 MAX_EXCERPT_CHARS = 200
+
+
+def _draft_provider_info(state: TripState) -> dict[str, str]:
+    if state.get("fake_model") is not None:
+        return {"name": "offline", "model": "sample"}
+    return last_model_info() or {
+        "name": "gemini",
+        "model": os.getenv("LLM_MODEL", "gemini-1.5-flash"),
+    }
 
 
 class DraftResponseError(ValueError):
@@ -347,8 +358,8 @@ def support_check(stop_name: str, passage_text: str) -> bool:
     passage_tokens = _support_tokens(passage_text)
     if not name_tokens or not passage_tokens:
         return False
-    words = re.findall(r"[a-z0-9]+", passage_text.casefold())
-    name_words = re.findall(r"[a-z0-9]+", stop_name.casefold())
+    words = passage_tokens
+    name_words = name_tokens
     phrase_found = any(
         words[index:index + len(name_words)] == name_words
         for index in range(len(words) - len(name_words) + 1)
@@ -392,6 +403,7 @@ def draft_node(state: TripState) -> TripState:
         validated = _create_draft(state)
         result = dict(state)
         result["draft"] = validated
+        result["provider_info"] = _draft_provider_info(state)
         _log("draft", request["destination"], f"{len(validated['days'])} days", time.perf_counter() - t0)
         return result
     except ModelUnavailableError as exc:
@@ -650,6 +662,7 @@ def revise_node(state: TripState) -> TripState:
     result = dict(state)
     try:
         result["draft"] = _create_draft(state, state.get("feedback", []), previous)
+        result["provider_info"] = _draft_provider_info(state)
         _log("revise", str(state.get("revisions", 0)), "draft updated", time.perf_counter() - t0)
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()

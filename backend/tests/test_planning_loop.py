@@ -133,3 +133,31 @@ def test_invalid_initial_draft_ends_without_revision():
     assert result["revisions"] == 0
     assert result["checks"][0]["name"] == "no draft"
     assert ask.call_count == 2
+
+
+def test_mostly_unsupported_stops_trigger_grounding_revision():
+    passage = {
+        "text": "Amber Fort is a historic fort in Jaipur.", "section": "See",
+        "source_name": "Guide", "source_url": "https://example.test/guide",
+    }
+    answer = json.dumps({"days": [{"day": 1, "stops": [
+        {"name": "Amber Fort", "area": "Amer", "kind": "sight", "outdoor": False, "passage_ids": [1], "notes": "Note."},
+        {"name": "Moon Festival", "area": "Jaipur", "kind": "activity", "outdoor": True, "passage_ids": [], "notes": "Note."},
+        {"name": "Silver River Walk", "area": "Jaipur", "kind": "activity", "outdoor": True, "passage_ids": [], "notes": "Note."},
+    ]}], "assumptions": []})
+    prompts = []
+    def respond(prompt, **kwargs):
+        prompts.append(prompt)
+        return json.dumps({**REQUEST, "budget": 10000}) if len(prompts) == 1 else answer
+
+    initial = initial_state()
+    with patch("backend.app.graph.nodes.ask", side_effect=respond), \
+         patch("backend.app.graph.nodes.retrieve", return_value=[passage]), \
+         patch("backend.app.graph.nodes.get_weather", return_value={"available": False, "days": []}), \
+         patch("backend.app.graph.nodes.load_costs", return_value=COSTS), \
+         patch("backend.app.graph.nodes.geocode", return_value=None):
+        result = build_planning_graph().invoke(initial)
+
+    assert result["revisions"] == 3
+    assert "lack supporting passages" in prompts[2]
+    assert "Moon Festival" in result["unresolved"][0]

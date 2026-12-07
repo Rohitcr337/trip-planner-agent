@@ -122,6 +122,7 @@ class TestCacheMiss:
             result = llm_mod.ask(prompt, model)
 
         assert result == "4"
+        assert llm_mod.last_model_info() == {"name": "gemini", "model": model}
 
         # Client was initialized with the configured default 60s timeout.
         mock_client_cls.assert_called_once()
@@ -161,6 +162,7 @@ class TestCacheMiss:
             second = llm_mod.ask(prompt, model)
 
         assert first == second == "once"
+        assert llm_mod.last_model_info() == {"name": "gemini", "model": model}
         mock_client.models.generate_content.assert_called_once()
 
 
@@ -595,6 +597,7 @@ class TestSecondaryProvider:
             result = llm_mod.ask(f"fallback {status}")
 
         assert result == "backup response"
+        assert llm_mod.last_model_info() == {"name": "secondary", "model": "compact-chat"}
         assert client.models.generate_content.call_count == (2 if status == 503 else 1)
         assert post.call_count == 1
         assert post.call_args.args[0] == "https://secondary.example/v1/chat/completions"

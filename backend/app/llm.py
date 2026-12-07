@@ -62,10 +62,16 @@ _PENDING_CACHE_ENTRY: ContextVar[dict[str, Any] | None] = ContextVar(
     "pending_cache_entry", default=None
 )
 _LAST_CACHE_HIT_PATH: ContextVar[str | None] = ContextVar("last_cache_hit_path", default=None)
+_LAST_MODEL_INFO: ContextVar[dict[str, str] | None] = ContextVar("last_model_info", default=None)
 
 
 def last_call_diagnostics() -> list[dict[str, Any]]:
     return [dict(attempt) for attempt in _LAST_CALL_DIAGNOSTICS.get()]
+
+
+def last_model_info() -> dict[str, str] | None:
+    info = _LAST_MODEL_INFO.get()
+    return dict(info) if info else None
 
 
 def reset_call_diagnostics() -> None:
@@ -73,6 +79,7 @@ def reset_call_diagnostics() -> None:
     _LAST_MODEL_TEXT.set(None)
     _PENDING_CACHE_ENTRY.set(None)
     _LAST_CACHE_HIT_PATH.set(None)
+    _LAST_MODEL_INFO.set(None)
 
 
 def commit_response_cache() -> None:
@@ -577,6 +584,7 @@ def ask(
     _LAST_MODEL_TEXT.set(None)
     _PENDING_CACHE_ENTRY.set(None)
     _LAST_CACHE_HIT_PATH.set(None)
+    _LAST_MODEL_INFO.set(None)
     cache_enabled = cache_enabled and os.getenv("LLM_CACHE_DISABLED") != "1"
     api_key = _clean_env_value(os.getenv("LLM_API_KEY"))
     secondary = _secondary_config()
@@ -612,6 +620,10 @@ def ask(
                 text = json.load(cache_file)["response"]
             _LAST_MODEL_TEXT.set(text if isinstance(text, str) else None)
             _LAST_CACHE_HIT_PATH.set(cached_path)
+            _LAST_MODEL_INFO.set({
+                "name": "gemini" if provider == "primary" else "secondary",
+                "model": models[provider],
+            })
             attempts.append({"provider": "Cache", "outcome": f"{provider} cached response", "seconds": 0.0})
             return text
 
@@ -683,6 +695,10 @@ def ask(
                     break
                 _record_attempt(attempts, label, "success", started)
                 _LAST_MODEL_TEXT.set(text)
+                _LAST_MODEL_INFO.set({
+                    "name": "gemini" if provider == "primary" else "secondary",
+                    "model": models[provider],
+                })
                 _record_provider_success(provider)
                 path = cache_paths.get(provider)
                 if cache_enabled and path:

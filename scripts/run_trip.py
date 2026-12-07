@@ -45,6 +45,9 @@ def _print_result(
 ) -> None:
     draft = state.get("draft")
     if draft:
+        provider = state.get("provider_info") or {}
+        if provider:
+            output(f"Provider: {provider.get('name', 'unknown')} {provider.get('model', '')}".rstrip())
         for day in draft.get("days", []):
             date_text = f" ({day['date']})" if day.get("date") else ""
             output(f"Day {day.get('day')}{date_text}")
@@ -136,6 +139,7 @@ def run_trip(
             "passages": [],
             "live_data": {},
             "draft": None,
+            "provider_info": None,
             "feedback": [],
             "revisions": 0,
             "checks": [],

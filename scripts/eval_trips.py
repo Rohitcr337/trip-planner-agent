@@ -28,7 +28,7 @@ from backend.app.quota import (
 
 TRIPS_PATH = PROJECT_ROOT / "eval" / "trips.json"
 RESULTS_DIR = PROJECT_ROOT / "eval"
-REQUIRED_CHECKS = ("budget", "logistics", "sources", "avoid")
+REQUIRED_CHECKS = ("budget", "logistics", "sources", "avoid", "grounding")
 CALLS_PER_TRIP_ESTIMATE = 3
 
 
@@ -68,6 +68,9 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
     after_revision = sum(row["all_checks_passed"] and row["revisions"] > 0 for row in drafted)
     stop_count = sum(sum(row["stops_per_day"]) for row in drafted)
     unverified = sum(row["unverified_stops"] for row in drafted)
+    unsupported = sum(
+        row.get("unsupported_stops", row["unverified_stops"]) for row in drafted
+    )
     return {
         "trips": count,
         "drafted_trips": drafted_count,
@@ -76,6 +79,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "pass_after_revision_rate": after_revision / drafted_count if drafted_count else 0.0,
         "mean_revisions": sum(row["revisions"] for row in drafted) / drafted_count if drafted_count else 0.0,
         "unverified_stop_rate": unverified / stop_count if stop_count else 0.0,
+        "unsupported_stop_rate": unsupported / stop_count if stop_count else 0.0,
         "empty_days": sum(sum(stops == 0 for stops in row["stops_per_day"]) for row in drafted),
         "mean_seconds": sum(row["seconds"] for row in results) / count if count else 0.0,
     }
@@ -147,6 +151,8 @@ def _record(spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: 
         "revisions": int(state.get("revisions", 0)),
         "unresolved": state.get("unresolved", []),
         "unverified_stops": sum(bool(stop.get("unverified")) for stop in stops),
+        "unsupported_stops": sum(bool(stop.get("unverified")) for stop in stops),
+        "unsupported_stop_rate": sum(bool(stop.get("unverified")) for stop in stops) / len(stops) if stops else 0.0,
         "stops_per_day": [len(day.get("stops", [])) for day in days],
         "estimate_inr": breakdown["estimate_inr"],
         "budget_inr": request.get("budget"),
@@ -161,7 +167,14 @@ def _read_existing(path: Path, mode: str, no_retrieval: bool) -> list[dict[str, 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("mode") == mode and data.get("no_retrieval") == no_retrieval:
-            return data.get("results", [])
+            return [
+                row for row in data.get("results", [])
+                if _status(row) == "no_draft"
+                or (
+                    all(name in row.get("checks", {}) for name in REQUIRED_CHECKS)
+                    and "unsupported_stop_rate" in row
+                )
+            ]
     except (OSError, ValueError, AttributeError):
         return []
     return []
@@ -251,17 +264,22 @@ def _print_report(
     total = total_trips if total_trips is not None else len(results)
     no_draft = sum(_status(row) == "no_draft" for row in results)
     print(f"Trips without a draft: {no_draft} of {total}")
-    print("| Trip | Status / cause | Checks (budget/logistics/sources/avoid) | Revisions | Unresolved | Unverified | Stops/day | Estimate / budget (INR) | Seconds | Calls |")
+    print("| Trip | Status / cause | Checks (budget/logistics/sources/avoid/grounding) | Revisions | Unresolved | Unverified | Unsupported rate | Stops/day | Estimate / budget (INR) | Seconds | Calls |")
     print("|---|---|---|---:|---|---:|---|---:|---:|---:|")
     for row in results:
-        checks = "/".join("PASS" if row["checks"][name] else "FAIL" for name in REQUIRED_CHECKS)
+        checks = "/".join("PASS" if row.get("checks", {}).get(name, False) else "FAIL" for name in REQUIRED_CHECKS)
         unresolved = "; ".join(row["unresolved"]) or "-"
         status = _status(row)
         cause = row.get("cause") or ("previous run did not save a draft" if status == "no_draft" else None)
         status_text = f"{status}: {cause}" if cause else status
         estimate = "unknown" if row["estimate_inr"] is None else f"{row['estimate_inr']:.0f}"
         budget = "unknown" if row["budget_inr"] is None else f"{row['budget_inr']:.0f}"
-        print(f"| {row['id']} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {row['unverified_stops']} | {','.join(map(str, row['stops_per_day']))} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
+        stop_count = sum(row.get("stops_per_day", []))
+        unsupported_rate = row.get(
+            "unsupported_stop_rate",
+            row.get("unverified_stops", 0) / stop_count if stop_count else 0.0,
+        )
+        print(f"| {row['id']} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {row['unverified_stops']} | {unsupported_rate:.1%} | {','.join(map(str, row['stops_per_day']))} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
     summary = summarize(results)
     print("\nSummary")
     print(f"Trips without a draft: {no_draft} of {total}")
@@ -270,6 +288,7 @@ def _print_report(
     print(f"All-check pass after revision: {summary['pass_after_revision_rate']:.1%}")
     print(f"Mean revisions: {summary['mean_revisions']:.2f}")
     print(f"Unverified stop rate: {summary['unverified_stop_rate']:.1%}")
+    print(f"Unsupported stop rate: {summary['unsupported_stop_rate']:.1%}")
     print(f"Empty days: {summary['empty_days']}")
     print(f"Mean seconds: {summary['mean_seconds']:.2f}")
     if mode == "live" and no_draft > total / 2:
