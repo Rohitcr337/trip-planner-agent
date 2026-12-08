@@ -104,6 +104,7 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
         "draft": None,
         "candidates": [],
         "candidate_issues": [],
+        "candidate_issue_revision_done": False,
         "interest_passage_count": 0,
         "feedback": [],
         "revisions": 0,

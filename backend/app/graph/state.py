@@ -25,6 +25,9 @@ class TripState(TypedDict):
     # Duplicate candidate selections removed and fed back for replacement.
     candidate_issues: list[str]
 
+    # Candidate problems request at most one replacement revision.
+    candidate_issue_revision_done: bool
+
     # Candidate passage prefix size used to assemble the full candidate pool.
     interest_passage_count: int
 

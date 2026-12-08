@@ -1,0 +1,93 @@
+"""Shared, deterministic vocabulary for ranking and evaluating guide candidates."""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+
+# These words rank evidence already in a guide. They never generate place names.
+INTEREST_LEXICON: dict[str, frozenset[str]] = {
+    "history": frozenset({"historic", "historical", "fort", "palace", "heritage", "ruins", "royal", "dynasty", "monument", "archaeological"}),
+    "culture": frozenset({"art", "dance", "music", "tradition", "festival", "craft", "textile", "performance", "language", "ritual"}),
+    "beaches": frozenset({"beach", "coast", "sea", "shoreline", "sand", "surf", "water sports", "sunset", "fishing", "island"}),
+    "food": frozenset({"cuisine", "food", "restaurant", "cafe", "meal", "street food", "sweets", "thali", "dhaba", "market"}),
+    "nature": frozenset({"garden", "park", "lake", "hill", "forest", "wildlife", "waterfall", "bird", "nature", "trail"}),
+    "architecture": frozenset({"palace", "temple", "church", "cathedral", "colonial", "portuguese", "building", "facade", "fort", "monument"}),
+    "shopping": frozenset({"bazaar", "market", "shop", "handicraft", "textile", "emporium", "souvenir", "craft", "shopping", "store"}),
+    "family": frozenset({"kids", "children", "family", "safe", "zoo", "aquarium", "amusement", "park", "picnic", "easy"}),
+    "adventure": frozenset({"trek", "hiking", "climb", "kayak", "surf", "cycling", "rafting", "safari", "outdoor", "adventure"}),
+    "sightseeing": frozenset({"attraction", "landmark", "sight", "view", "fort", "temple", "museum", "palace", "beach", "monument"}),
+}
+
+INTEREST_ALIASES: dict[str, str] = {
+    "beach": "beaches", "coast": "beaches", "dining": "food", "eating": "food",
+    "historical": "history", "heritage": "history", "arts": "culture",
+    "sight": "sightseeing", "sights": "sightseeing", "sightseeing": "sightseeing",
+    "architecture": "architecture", "wildlife": "nature", "hiking": "adventure",
+}
+
+EXCLUDE_NAME_WORDS = ("souvenir shop", "government shop", "emporium")
+
+FOOD_CANDIDATE_WORDS = (
+    "restaurant", "restaurants", "cafe", "cafes", "café", "food stall",
+    "food stalls", "sweet shop", "sweets", "thali", "dhaba", "street food",
+)
+
+
+def _tokens(value: str) -> set[str]:
+    result = set()
+    for word in re.findall(r"[a-z0-9]+", value.casefold()):
+        if len(word) > 4 and word.endswith("ies"):
+            word = word[:-3] + "y"
+        elif len(word) > 4 and word.endswith("es"):
+            word = word[:-2]
+        elif len(word) > 3 and word.endswith("s"):
+            word = word[:-1]
+        result.add(word)
+    return result
+
+
+def canonical_interests(interests: list[str]) -> set[str]:
+    canonical = set()
+    for interest in interests:
+        words = _tokens(str(interest))
+        if not words:
+            continue
+        key = " ".join(sorted(words))
+        canonical.add(INTEREST_ALIASES.get(key, key))
+        for word in words:
+            canonical.add(INTEREST_ALIASES.get(word, word))
+    return canonical
+
+
+def interest_score(interests: list[str], text: str, kind: str | None = None) -> int:
+    """Count lexicon overlap for ranking already-extracted candidate evidence."""
+    requested = canonical_interests(interests)
+    words = _tokens(text)
+    score = 0
+    for interest, vocabulary in INTEREST_LEXICON.items():
+        if interest not in requested:
+            continue
+        for phrase in vocabulary:
+            phrase_words = _tokens(phrase)
+            if phrase_words and phrase_words <= words:
+                score += 1
+    if "food" in requested and kind == "food":
+        score += 2
+    return score
+
+
+def interest_coverage(interests: list[str], name: str, kind: str | None, excerpt: str) -> float:
+    """Share of requested interest categories evidenced by a stop."""
+    requested = {
+        interest for interest in canonical_interests(interests)
+        if interest in INTEREST_LEXICON
+    }
+    if not requested:
+        return 0.0
+    text = f"{name} {kind or ''} {excerpt}"
+    matched = {
+        interest for interest in requested
+        if interest_score([interest], text, kind) > 0
+    }
+    return len(matched) / len(requested)

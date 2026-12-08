@@ -566,7 +566,7 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 duplicate_reason = None
                 if candidate_id in used_candidate_ids:
                     duplicate_reason = f"Day {day_index}, {candidate['name']} reuses candidate {candidate_id}."
-                elif excerpt_key in seen_candidate_excerpts:
+                elif excerpt_key and excerpt_key in seen_candidate_excerpts:
                     duplicate_reason = f"Day {day_index}, {candidate['name']} repeats another stop's excerpt."
                 if duplicate_reason:
                     candidate_issues.append(
@@ -580,7 +580,8 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 if outdoor is not None and type(outdoor) is not bool:
                     outdoor = None
                 used_candidate_ids.add(candidate_id)
-                seen_candidate_excerpts.add(excerpt_key)
+                if excerpt_key:
+                    seen_candidate_excerpts.add(excerpt_key)
                 passage_id = int(candidate["passage_id"])
                 completed_stops.append({
                     "name": candidate["name"],
@@ -734,7 +735,8 @@ def check_node(state: TripState) -> TripState:
     t0 = time.perf_counter()
     checks = run_checks(state)
     candidate_issues = state.get("candidate_issues") or []
-    if candidate_issues:
+    candidate_issue_revision_done = bool(state.get("candidate_issue_revision_done"))
+    if candidate_issues and not candidate_issue_revision_done:
         checks.append({
             "name": "candidate_selection",
             "passed": False,
@@ -747,6 +749,7 @@ def check_node(state: TripState) -> TripState:
     result = dict(state)
     result["checks"] = checks
     result["feedback"] = feedback
+    result["candidate_issue_revision_done"] = candidate_issue_revision_done or bool(candidate_issues)
     _log("check", "draft", f"{len(feedback)} failing checks", time.perf_counter() - t0)
     return result
 

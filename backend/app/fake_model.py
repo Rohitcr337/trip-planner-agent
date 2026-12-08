@@ -10,6 +10,10 @@ from backend.app.text import clean_text
 from backend.app.itinerary import kind_from_section
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS
 from backend.app.costs import estimate_stop_cost
+from backend.app.candidate_rules import (
+    EXCLUDE_NAME_WORDS, FOOD_CANDIDATE_WORDS, canonical_interests,
+    interest_score,
+)
 
 
 TIME_SLOTS = {
@@ -136,7 +140,7 @@ def _valid_name(value: str, city: str) -> str | None:
     return name
 
 
-def _fallback_candidates(text: str, city: str, passage_index: int, passage: dict[str, Any]) -> list[dict[str, Any]]:
+def _fallback_candidates(text: str, city: str, passage_index: int, passage: dict[str, Any], allow_thin: bool = False) -> list[dict[str, Any]]:
     raw = str(passage.get("text") or "")
     found: list[tuple[int, str]] = []
     for match in _BOLD.finditer(raw):
@@ -176,7 +180,7 @@ def _fallback_candidates(text: str, city: str, passage_index: int, passage: dict
         if section in {"eat", "drink"} and description and len(description.split()) >= 4:
             sentence = description
         minimum_words = 4 if section in {"eat", "drink"} else 6
-        if _skip_item(name, description) or len(re.findall(r"[A-Za-z0-9]+", description)) < minimum_words:
+        if _skip_item(name, description) or (not allow_thin and len(re.findall(r"[A-Za-z0-9]+", description)) < minimum_words):
             continue
         items.append({
             "name": name,
@@ -188,7 +192,7 @@ def _fallback_candidates(text: str, city: str, passage_index: int, passage: dict
     return items
 
 
-def _passage_items(passage: dict[str, Any], passage_index: int, city: str) -> list[dict[str, Any]]:
+def _passage_items(passage: dict[str, Any], passage_index: int, city: str, allow_thin: bool = False) -> list[dict[str, Any]]:
     section = clean_text(str(passage.get("section") or "").split(" > ")[-1]).casefold()
     if section not in ACTIVITY_SECTIONS:
         return []
@@ -204,7 +208,7 @@ def _passage_items(passage: dict[str, Any], passage_index: int, city: str) -> li
         description = _clean_excerpt(raw_description)
         minimum_words = 4 if section in {"eat", "drink"} else 6
         if (name and not _skip_item(name, description)
-                and len(re.findall(r"[A-Za-z0-9]+", description)) >= minimum_words):
+                and (allow_thin or len(re.findall(r"[A-Za-z0-9]+", description)) >= minimum_words)):
             items.append({
                 "name": name,
                 "description": description,
@@ -212,29 +216,43 @@ def _passage_items(passage: dict[str, Any], passage_index: int, city: str) -> li
                 "passage": passage,
             })
     if not items and not has_item_separator:
-        items = _fallback_candidates(text, city, passage_index, passage)
+        items = _fallback_candidates(text, city, passage_index, passage, allow_thin=allow_thin)
     return items
 
 
 def _all_items(
     passages: list[dict[str, Any]], city: str, passage_offset: int = 0,
-    interests: list[str] | None = None,
+    interests: list[str] | None = None, allow_thin: bool = False,
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     seen_excerpts: set[str] = set()
     for passage_index, passage in enumerate(passages, start=passage_offset):
-        for item in _passage_items(passage, passage_index, city):
+        for item in _passage_items(passage, passage_index, city, allow_thin=allow_thin):
             cleaned_name = _valid_name(item["name"], city)
             if cleaned_name is None:
                 continue
             item = dict(item)
             item["name"] = cleaned_name
+            item["kind_override"] = _item_kind(item, interests or [])
             excerpt_key = _normalise_excerpt(item["description"])
             if (excerpt_key not in seen_excerpts
                     and not any(_names_overlap(item["name"], existing["name"]) for existing in items)):
                 items.append(item)
                 seen_excerpts.add(excerpt_key)
     return _rank_items(items, interests or [])
+
+
+def _item_kind(item: dict[str, Any], interests: list[str]) -> str | None:
+    section_kind = kind_from_section((item.get("passage") or {}).get("section"))
+    if section_kind == "food":
+        return "food"
+    requested = canonical_interests(interests)
+    searchable = f"{item.get('name', '')} {item.get('description', '')}".casefold()
+    if "food" in requested and any(
+        re.search(rf"\b{re.escape(term)}\b", searchable) for term in FOOD_CANDIDATE_WORDS
+    ):
+        return "food"
+    return section_kind
 
 
 def build_candidate_pool(
@@ -245,12 +263,16 @@ def build_candidate_pool(
     interests: list[str],
 ) -> list[dict[str, Any]]:
     """Parse ranked interest passages and guide-order baseline items as candidates."""
-    selected_items = _all_items(interest_passages, city, interests=interests)
+    selected_items = _all_items(interest_passages, city, interests=interests, allow_thin=True)
+    for item in selected_items:
+        item["from_interest_results"] = True
     interest_words = {
         word for interest in interests
         for word in re.findall(r"[a-z0-9]+", interest.casefold())
     }
-    include_food = bool(interest_words & FOOD_INTEREST_WORDS)
+    requested = canonical_interests(interests)
+    include_food = bool(interest_words & FOOD_INTEREST_WORDS) or "food" in requested
+    shop_filter = bool(requested & {"history", "culture", "sightseeing"})
     limits = dict(BASELINE_ITEMS_BY_SECTION)
     counts = {section: 0 for section in limits}
     food_count = 0
@@ -262,7 +284,7 @@ def build_candidate_pool(
             continue
         if section in {"eat", "drink"} and food_count >= MAX_BASELINE_FOOD_ITEMS:
             continue
-        for item in _passage_items(passage, 0, city):
+        for item in _passage_items(passage, 0, city, allow_thin=True):
             if section in limits and counts[section] >= limits[section]:
                 break
             if section in {"eat", "drink"} and food_count >= MAX_BASELINE_FOOD_ITEMS:
@@ -272,6 +294,24 @@ def build_candidate_pool(
             else:
                 food_count += 1
             selected_items.append(item)
+
+    if include_food:
+        for passage in all_passages:
+            for item in _passage_items(passage, 0, city, allow_thin=True):
+                item_text = f"{item['name']} {item['description']}".casefold()
+                if any(re.search(rf"\b{re.escape(word)}\b", item_text) for word in FOOD_CANDIDATE_WORDS):
+                    item = dict(item)
+                    item["kind_override"] = "food"
+                    selected_items.append(item)
+
+    if shop_filter:
+        selected_items = [
+            item for item in selected_items
+            if not any(phrase in _normalise_place_name(item["name"]) for phrase in EXCLUDE_NAME_WORDS)
+        ]
+    interest_items = [item for item in selected_items if item.get("from_interest_results")]
+    baseline_items = [item for item in selected_items if not item.get("from_interest_results")]
+    selected_items = [*interest_items, *baseline_items]
 
     passage_ids: dict[tuple[str, str, str, str], int] = {}
     for index, passage in enumerate(all_passages, start=1):
@@ -283,16 +323,14 @@ def build_candidate_pool(
 
     result: list[dict[str, Any]] = []
     seen_names: set[str] = set()
-    seen_excerpts: set[str] = set()
     for item in selected_items:
         name = _valid_name(str(item.get("name", "")), city)
         passage = item.get("passage") or {}
-        description = _clean_excerpt(str(item.get("description", "")))
+        description, candidate_passage = _candidate_excerpt(item, all_passages)
+        passage = candidate_passage or passage
         name_key = _normalise_place_name(name or "")
         excerpt_key = _normalise_excerpt(description)
-        if not name or not description or name_key in seen_names or excerpt_key in seen_excerpts:
-            continue
-        if any(_names_overlap(name, existing["name"]) for existing in result):
+        if not name or name_key in seen_names:
             continue
         key = (
             str(passage.get("source_name") or ""), str(passage.get("source_url") or ""),
@@ -305,7 +343,7 @@ def build_candidate_pool(
         candidate = {
             "id": len(result) + 1,
             "name": name,
-            "kind": kind_from_section(section),
+            "kind": item.get("kind_override") or kind_from_section(section),
             "description": description,
             "excerpt": description,
             "area": _area_from_passage(description, city),
@@ -318,7 +356,6 @@ def build_candidate_pool(
         }
         result.append(candidate)
         seen_names.add(name_key)
-        seen_excerpts.add(excerpt_key)
 
     def prompt_candidate_size(candidate: dict[str, Any]) -> int:
         serialized = json.dumps(
@@ -350,34 +387,13 @@ def _matches_avoid(name: str, avoid: list[str]) -> bool:
 
 
 def _rank_items(items: list[dict[str, Any]], interests: list[str]) -> list[dict[str, Any]]:
-    interest_words: list[str] = []
-    for interest in interests:
-        for word in re.findall(r"[a-z0-9]+", interest.casefold()):
-            if len(word) > 4 and word.endswith("ies"):
-                word = word[:-3] + "y"
-            elif len(word) > 4 and word.endswith("es"):
-                word = word[:-2]
-            elif len(word) > 3 and word.endswith("s"):
-                word = word[:-1]
-            if word:
-                interest_words.append(word)
+    def score(item: dict[str, Any]) -> int:
+        return interest_score(
+            interests, f"{item.get('name', '')} {item.get('description', '')}",
+            item.get("kind_override") or _item_kind(item, interests),
+        )
 
-    def score(item: dict[str, Any]) -> tuple[int, int]:
-        text = f"{item['name']} {item['description']}".casefold()
-        words = set(re.findall(r"[a-z0-9]+", text))
-        normalized: set[str] = set()
-        for word in words:
-            if len(word) > 4 and word.endswith("ies"):
-                word = word[:-3] + "y"
-            elif len(word) > 4 and word.endswith("es"):
-                word = word[:-2]
-            elif len(word) > 3 and word.endswith("s"):
-                word = word[:-1]
-            normalized.add(word)
-        matches = sum(word in normalized for word in set(interest_words))
-        return (-matches, 0)
-
-    return sorted(items, key=score)
+    return sorted(items, key=score, reverse=True)
 
 
 def _names_overlap(first: str, second: str) -> bool:
@@ -430,6 +446,55 @@ def _clean_excerpt(value: str, maximum: int = 200) -> str:
         if text:
             text += "..."
     return text
+
+
+MIN_CANDIDATE_EXCERPT_WORDS = 6
+
+
+def _candidate_excerpt(item: dict[str, Any], passages: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    """Choose a useful, sufficiently long sentence tied to this guide item."""
+    name = str(item.get("name") or "")
+    name_norm = _normalise_place_name(name)
+    name_count = len(name_norm.split())
+
+    def qualify(value: str) -> str:
+        cleaned = _clean_excerpt(value)
+        cleaned = re.sub(
+            rf"^{re.escape(name)}(?:\s*[—–:-]\s*|\s+)", "", cleaned, count=1,
+            flags=re.IGNORECASE,
+        ).strip()
+        words = re.findall(r"[a-z0-9]+", cleaned.casefold())
+        remaining = re.sub(re.escape(name_norm), " ", _normalise_place_name(cleaned))
+        remaining_count = len(remaining.split())
+        minimum_extra = max(2, MIN_CANDIDATE_EXCERPT_WORDS - name_count)
+        if len(words) < MIN_CANDIDATE_EXCERPT_WORDS or remaining_count < minimum_extra:
+            return ""
+        return cleaned
+
+    own = qualify(str(item.get("description") or ""))
+    if own:
+        return own, item.get("passage") or {}
+
+    original_section = str((item.get("passage") or {}).get("section") or "").casefold()
+    matches: list[tuple[int, int, str, dict[str, Any]]] = []
+    for passage_index, passage in enumerate(passages):
+        if str(passage.get("section") or "").casefold() != original_section:
+            continue
+        text = clean_text(str(passage.get("text") or ""))
+        for sentence_index, sentence in enumerate(re.split(r"(?<=[.!?])\s+", text)):
+            normalized = _normalise_place_name(sentence)
+            if name_norm not in normalized:
+                continue
+            cleaned = re.sub(r"^(?:[-*•]\s*)+", "", sentence.strip())
+            cleaned = re.sub(rf"^{re.escape(name)}\s*[—–:-]\s*", "", cleaned, flags=re.IGNORECASE)
+            excerpt = qualify(cleaned)
+            if excerpt:
+                overlap = len(set(name_norm.split()) & set(normalized.split()))
+                matches.append((-overlap, passage_index * 10000 + sentence_index, excerpt, passage))
+    if not matches:
+        return "", item.get("passage") or {}
+    _, _, excerpt, passage = min(matches, key=lambda value: (value[0], value[1]))
+    return excerpt, passage
 
 
 def _normalise_excerpt(value: str) -> str:
@@ -562,17 +627,26 @@ class FakeModel:
             item for item in items
             if not _matches_avoid(item["name"], avoid)
         ]
-        food_items = [
-            item for item in items
-            if kind_from_section(item["passage"].get("section")) == "food"
-        ]
+        food_items = [item for item in items if _item_kind(item, interests) == "food"]
         day_rows = []
         stop_total = 0.0
         used_names: set[str] = set()
         remaining_items = list(items)
         assigned: dict[int, list[dict[str, Any]]] = {number: [] for number in range(1, days + 1)}
         allocation_order = sorted(range(1, days + 1), key=lambda number: (number not in rainy_days, number))
-        for _ in range(target_per_day):
+        # Give every day a non-food place first when one is available, so a
+        # food-heavy interest ranking does not turn the whole morning into meals.
+        for day_number in allocation_order:
+            candidates = [item for item in remaining_items if _item_kind(item, interests) != "food"]
+            if not candidates:
+                candidates = list(remaining_items)
+            if day_number in rainy_days:
+                candidates.sort(key=lambda item: self._outdoor(item) is not False)
+            if candidates:
+                selected = candidates[0]
+                assigned[day_number].append(selected)
+                remaining_items.remove(selected)
+        for _ in range(max(target_per_day - 1, 0)):
             for day_number in allocation_order:
                 candidates = list(remaining_items)
                 if day_number in rainy_days:
@@ -587,30 +661,34 @@ class FakeModel:
                 item for item in assigned[day_number]
                 if item["name"].casefold() not in used_names
             ]
-            if food_interest and food_items:
+            has_food = any(_item_kind(item, interests) == "food" for item in day_items)
+            if food_interest and food_items and not has_food:
+                other_day_names = {
+                    item["name"].casefold()
+                    for assigned_day, assigned_items in assigned.items()
+                    if assigned_day != day_number for item in assigned_items
+                }
                 food_item = next(
                     (
                         item for item in food_items
                         if item["name"].casefold() not in used_names
+                        and item["name"].casefold() not in other_day_names
                     ),
                     None,
                 )
                 if food_item is not None:
-                    day_items = [
-                        item for item in day_items
-                        if item["name"].casefold() != food_item["name"].casefold()
-                    ]
-                    if day_items:
+                    if len(day_items) > 1:
                         day_items[-1] = food_item
-                    else:
+                    elif day_items:
                         day_items.append(food_item)
+            day_items.sort(key=lambda item: _item_kind(item, interests) == "food")
             stops = []
             for slot_index, item in enumerate(day_items):
                 time_slot = slots[slot_index]
                 passage = item["passage"]
                 passage_index = item["passage_index"]
                 description = item["description"]
-                kind = kind_from_section(passage.get("section"))
+                kind = _item_kind(item, interests)
                 if kind == "food":
                     time_slot = "evening"
                 is_food = kind == "food"
@@ -659,7 +737,7 @@ class FakeModel:
 
     @staticmethod
     def _outdoor(item: dict[str, Any]) -> bool | None:
-        if kind_from_section(item["passage"].get("section")) == "food":
+        if item.get("kind_override") == "food" or kind_from_section(item["passage"].get("section")) == "food":
             return False
         first_sentence = re.split(r"(?<=[.!?])\s+", item.get("description", ""), maxsplit=1)[0]
         searchable = f"{item.get('name', '')} {first_sentence}".casefold()
