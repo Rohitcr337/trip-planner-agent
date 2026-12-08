@@ -34,9 +34,14 @@ from backend.app.quota import (
     UserModelCallLimitReached,
     limit_reached,
     record_user_model_call,
+    reserve_user_ask_call,
     reserve_user_parse_call,
 )
-from backend.app.retrieve import IndexMissingError
+from backend.app.retrieve import IndexMissingError, retrieve
+from backend.app.guide_qa import (
+    ASK_MIN_SCORE, ASK_TOP_K, AskBody, ask_prompt, build_citations,
+    cache_ask, cached_ask, extractive_answer, verify_model_answer,
+)
 from backend.app.schemas import TripRequest
 from backend.app.tools import CITY_COORDS
 from backend.app.query_expansions import INTEREST_SUGGESTIONS
@@ -244,6 +249,66 @@ def parse_trip(body: ParseTripBody, authorization: str | None = Header(default=N
         "message": message or None,
     }
     cache_parse(body.text, result, scope)
+    return result
+
+
+@app.post("/ask")
+def ask_guide(body: AskBody, authorization: str | None = Header(default=None)):
+    """Answer a destination question strictly from retrieved guide passages."""
+    demo = _demo_mode_enabled()
+    user = current_user(authorization) if authorization and not demo else None
+    scope = f"user:{user['id']}" if user else ("demo" if demo else "guest")
+    cached = cached_ask(body.destination, body.question, scope)
+    if cached is not None:
+        return cached
+
+    passages = retrieve(body.destination, body.question, k=ASK_TOP_K)
+    best_score = max((float(p.get("score") or 0.0) for p in passages), default=0.0)
+    if not passages or best_score < ASK_MIN_SCORE:
+        result = {
+            "answer": f"This question is not covered in the travel guides for {body.destination}.",
+            "citations": [],
+            "mode": "not_covered",
+        }
+        cache_ask(body.destination, body.question, result, scope)
+        return result
+
+    if not demo and user is not None:
+        try:
+            reserve_user_ask_call(user["id"])
+        except UserModelCallLimitReached:
+            logger.info("User guide Q&A limit reached; using extractive fallback")
+        else:
+            try:
+                raw = ask(ask_prompt(body.question, body.destination, passages), json_mode=True)
+                verified = verify_model_answer(raw, passages)
+                if verified is not None:
+                    answer_text, cited_ids = verified
+                    result = {
+                        "answer": answer_text,
+                        "citations": build_citations(cited_ids, passages, answer_text),
+                        "mode": "model",
+                    }
+                    cache_ask(body.destination, body.question, result, scope)
+                    return result
+                logger.info("Guide Q&A model answer failed verification; using extractive fallback")
+            except Exception:
+                logger.warning("Guide Q&A model call failed; using extractive fallback")
+
+    excerpt, citations = extractive_answer(body.question, passages)
+    if not excerpt:
+        result = {
+            "answer": f"This question is not covered in the travel guides for {body.destination}.",
+            "citations": [],
+            "mode": "not_covered",
+        }
+    else:
+        result = {
+            "answer": excerpt,
+            "citations": citations,
+            "mode": "extractive",
+        }
+    cache_ask(body.destination, body.question, result, scope)
     return result
 
 

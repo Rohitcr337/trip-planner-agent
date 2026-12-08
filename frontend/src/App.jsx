@@ -15,6 +15,7 @@ import ChecksPanel from "./components/ChecksPanel.jsx";
 import SavePlanActions from "./components/SavePlanActions.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
 import EntryScreen from "./components/EntryScreen.jsx";
+import AskGuidePanel from "./components/AskGuidePanel.jsx";
 
 export const ENTRY_STORAGE_KEY = "cairn_entry_seen";
 
@@ -202,6 +203,11 @@ function Planner() {
                 </>
               )}
               <ItineraryTimeline draft={plan.result?.draft ?? null} costsAreEstimates={plan.result?.costs_are_estimates === true} unresolved={plan.result?.unresolved ?? []} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
+              {plan.result && (
+                <div className="mt-8">
+                  <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />
+                </div>
+              )}
             </div>
           </div>
         </section>

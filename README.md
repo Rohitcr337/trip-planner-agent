@@ -15,6 +15,7 @@ trip form -> intake -> retrieve guide passages -> fetch weather/costs
 
 - Structured trip intake with destination, days, budget, interests, pace, start date and places to avoid.
 - Optional “Describe your trip” form filling parses a short description, marks missing details, and waits for the user to review before planning.
+- “Ask the guide” panel (`POST /ask`) answers destination questions from retrieved passages with source citations, or falls back to a guide excerpt or “Not covered in the guides”.
 - TF-IDF guide retrieval with source citations and rejection of unsupported questions.
 - Demo mode with deterministic sample plans and no model-provider call.
 - Weather and estimated cost data when configured and available.
@@ -75,7 +76,7 @@ $env:DEMO_MODE = "1"
 ```
 
 Accounts, sessions and saved trips live in SQLite at `var/cairn.db`; set `DATABASE_PATH` to use another file. Live planning requires a bearer token from `POST /auth/register` or `POST /auth/login`. Each user gets 5 live plans per UTC day by default (`PER_USER_DAILY_CALLS`), in addition to the global cap of 15 model calls per day.
-The signed-in live form can also use the model to fill missing destination, duration or budget fields from a description, up to 10 model-assisted parses per user per UTC day (`PARSE_CALLS_PER_USER_PER_DAY`). Guests and demo mode use the deterministic parser only. “Fill the form” never starts planning.
+The signed-in live form can also use the model to fill missing destination, duration or budget fields from a description, up to 10 model-assisted parses per user per UTC day (`PARSE_CALLS_PER_USER_PER_DAY`). Guests and demo mode use the deterministic parser only. “Fill the form” never starts planning. Signed-in users can also ask destination questions via `POST /ask` up to 10 model-assisted answers per UTC day (`ASK_CALLS_PER_USER_PER_DAY`), sharing the global daily model-call cap; questions below the retrieval score threshold return `"not_covered"`, while guests, demo mode, capped requests, and failed support checks fall back to a cleaned guide excerpt (`"extractive"`).
 
 ### Optional secondary model provider
 

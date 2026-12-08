@@ -285,3 +285,7 @@ export function deleteTrip(tripId) {
 export function parseTripDescription(text) {
   return apiRequest("/parse-trip", { method: "POST", auth: true, body: { text } });
 }
+
+export function askGuide(destination, question) {
+  return apiRequest("/ask", { method: "POST", auth: true, body: { destination, question } });
+}

@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
-import { fetchOptions, streamPlan } from "../api.js";
+import { fetchOptions, streamPlan, askGuide } from "../api.js";
 
-vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), streamPlan: vi.fn() }));
+vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), streamPlan: vi.fn(), askGuide: vi.fn() }));
 const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }, { name: "Chennai", lat: 13.1, lon: 80.3 }, { name: "Goa", lat: 15.5, lon: 73.8 }], styles: ["relaxed", "packed"], day_range: { min: 1, max: 7 }, interest_suggestions: ["history", "food"] };
 const draft = { city: "Jaipur", days: [{ day: 1, date: null, weather_note: null, stops: [{ name: "Amber Fort", area: "Amer", time_slot: "morning", duration_minutes: 90, est_cost_inr: 500, notes: "Verify details.", sources: [], unverified: true }] }], total_est_cost_inr: 500, assumptions: [] };
 const result = { draft, city_center: { lat: 26.9124, lon: 75.7873 }, cost_breakdown: { stops_inr: 500, transport_meals_inr: 1000, stay_inr: 1000, estimate_inr: 2500, budget_inr: 10000, complete: true }, checks: [], revisions: 0, unresolved: [], costs_are_estimates: true, demo: true };
@@ -170,5 +170,24 @@ describe("App", () => {
     await fillAndSubmit();
     fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
     expect(await screen.findByRole("button", { name: "Update plan" })).toBeTruthy();
+  });
+
+  it("shows the Ask the guide panel under the plan after a result arrives", async () => {
+    streamPlan.mockImplementation(async (_request, onEvent) => onEvent({ type: "result", data: result }));
+    askGuide.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        answer: "Amber Fort overlooks Maota Lake.",
+        citations: [{ source_name: "Wikivoyage", source_url: "https://en.wikivoyage.org/wiki/Jaipur", section: "See", excerpt: "Amber Fort overlooks Maota Lake." }],
+        mode: "extractive",
+      },
+    });
+    render(<App />);
+    expect(screen.queryByRole("heading", { name: "Ask the guide" })).toBeNull();
+    await fillAndSubmit();
+    expect(await screen.findByRole("heading", { name: "Ask the guide" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask the guide" }), { target: { value: "Tell me about Amber Fort" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByText("From the guide")).toBeTruthy();
   });
 });

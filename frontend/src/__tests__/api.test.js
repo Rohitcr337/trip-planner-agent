@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { API_URL, approveTrip, createEventParser, createTrip, deleteTrip, fetchOptions, fetchTrip, listTrips, MESSAGES, parseTripDescription, streamPlan } from "../api.js";
+import { API_URL, approveTrip, askGuide, createEventParser, createTrip, deleteTrip, fetchOptions, fetchTrip, listTrips, MESSAGES, parseTripDescription, streamPlan } from "../api.js";
 import { clearSession, setSession } from "../auth.js";
 
 const request = { destination: "Jaipur", days: 2, budget: 10000, interests: ["history"], style: "relaxed", start_date: null };
@@ -144,6 +144,22 @@ describe("parseTripDescription", () => {
     await expect(parseTripDescription("two days by the sea")).resolves.toMatchObject({ ok: true, data });
     expect(fetch).toHaveBeenCalledWith(`${API_URL}/parse-trip`, expect.objectContaining({
       method: "POST", body: JSON.stringify({ text: "two days by the sea" }),
+    }));
+  });
+});
+
+describe("askGuide", () => {
+  it("posts destination and question and returns answer, citations, and mode", async () => {
+    const data = {
+      answer: "Amber Fort overlooks Maota Lake.",
+      citations: [{ source_name: "Wikivoyage", source_url: "https://en.wikivoyage.org/wiki/Jaipur", section: "See", excerpt: "Amber Fort overlooks Maota Lake." }],
+      mode: "extractive",
+    };
+    mockFetch(new Response(JSON.stringify(data), { status: 200 }));
+    await expect(askGuide("Jaipur", "When does Amber Fort open?")).resolves.toMatchObject({ ok: true, data });
+    expect(fetch).toHaveBeenCalledWith(`${API_URL}/ask`, expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ destination: "Jaipur", question: "When does Amber Fort open?" }),
     }));
   });
 });
