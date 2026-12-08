@@ -12,6 +12,15 @@ retrieval behavior were changed. Rows marked reverted were not kept.
 | Word bigrams (reverted) | 70% | 65% | 0.675 | 33.3% | 33.3% | 0.333 | 4/5 |
 | 150-word chunks (reverted) | 100% | 80% | 0.892 | 53.3% | 33.3% | 0.400 | 3/5 |
 | Threshold 0.2 (reverted) | 30% | 30% | 0.300 | 20.0% | 20.0% | 0.200 | 5/5 |
+| Saved query expansion (mocked seed vocabulary) | 100% | 90% | 0.950 | 60.0% | 46.7% | 0.500 | 3/5 |
+
+Query expansion uses saved terms only as supplemental queries: original results
+keep their rank, and expanded results fill unused top-4 slots. The easy set
+remained at 20/20; on the hard set, top-4 improved from 8/15 to 9/15 while
+top-1 stayed at 7/15 and MRR rose from 0.483 to 0.500. The committed vocabulary
+was generated from mocked responses because no live model call was allowed, so
+these measurements show the retrieval plumbing and this seed vocabulary, not
+the quality of a live-generated expansion set.
 
 The threshold search found no value that both rejects all five unanswerable
 hard cases and preserves the easy-set 100% top-4 rate. The original threshold
