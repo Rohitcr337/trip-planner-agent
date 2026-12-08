@@ -18,6 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.app.checks import trip_cost_breakdown
+from backend.app.candidate_rules import trip_interest_coverage
 from backend.app.fake_model import create_fake_model
 from backend.app.graph.build import planning_graph
 from backend.app.graph import nodes
@@ -35,6 +36,7 @@ CALLS_PER_TRIP_ESTIMATE = 3
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate complete trip plans.")
+    parser.add_argument("--planner", choices=("rules", "llm"), default="rules")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="Use the deterministic sample model (default).")
     mode.add_argument("--live", action="store_true", help="Use the configured model provider and daily quota.")
@@ -75,6 +77,10 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
     candidate_stops = sum(row.get("candidate_stops", 0) for row in drafted)
     duplicate_stops = sum(row.get("duplicate_stops", 0) for row in drafted)
     stops_without_kind = sum(row.get("stops_without_kind", 0) for row in drafted)
+    stop_areas = [
+        area_count for row in drafted for area_count in row.get("distinct_areas_per_day", [])
+    ]
+    budget_ratios = [row["estimate_budget_ratio"] for row in drafted if row.get("estimate_budget_ratio") is not None]
     return {
         "trips": count,
         "drafted_trips": drafted_count,
@@ -89,6 +95,13 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "mean_duplicate_stops_per_plan": duplicate_stops / drafted_count if drafted_count else 0.0,
         "stops_without_kind": stops_without_kind,
         "stop_kind_missing_rate": stops_without_kind / stop_count if stop_count else 0.0,
+        "checks_passed_rate": sum(row.get("checks_passed_rate", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "all_checks_passed_rate": sum(bool(row.get("all_checks_passed")) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "interest_coverage": sum(row.get("interest_coverage", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "mean_distinct_areas_per_day": sum(stop_areas) / len(stop_areas) if stop_areas else 0.0,
+        "mean_estimate_budget_ratio": sum(budget_ratios) / len(budget_ratios) if budget_ratios else 0.0,
+        "budget_pass_rate": sum(bool(row.get("checks", {}).get("budget")) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "mean_real_model_calls": sum(row.get("real_model_calls", 0) for row in drafted) / drafted_count if drafted_count else 0.0,
         "empty_days": sum(sum(stops == 0 for stops in row["stops_per_day"]) for row in drafted),
         "mean_seconds": sum(row["seconds"] for row in results) / count if count else 0.0,
     }
@@ -141,7 +154,10 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
     return result, elapsed
 
 
-def _record(spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: int) -> dict[str, Any]:
+def _record(
+    spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: int,
+    planner_name: str | None = None,
+) -> dict[str, Any]:
     checks = {item["name"]: bool(item["passed"]) for item in state.get("checks", [])}
     for name in REQUIRED_CHECKS:
         checks.setdefault(name, name == "candidate_selection")
@@ -165,10 +181,20 @@ def _record(spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: 
     request = state.get("request") or _resolve_trip(spec)
     costs = (state.get("live_data") or {}).get("costs") or {}
     breakdown = trip_cost_breakdown(draft, request, costs)
+    distinct_areas_per_day = [
+        len({str(stop.get("area") or "").casefold() for stop in day.get("stops", []) if stop.get("area")})
+        for day in days
+    ]
+    budget = request.get("budget")
+    estimate = breakdown["estimate_inr"]
     return {
         "id": spec["id"],
+        "planner": planner_name or ("rules" if state.get("fake_model") is not None else "llm"),
         "destination": request.get("destination"),
         "checks": checks,
+        "checks_passed": sum(bool(value) for value in checks.values()),
+        "checks_total": len(checks),
+        "checks_passed_rate": sum(bool(value) for value in checks.values()) / len(checks) if checks else 0.0,
         "all_checks_passed": all_passed,
         "status": "no_draft" if not has_draft else "planned" if all_passed else "checks_failed",
         "cause": (state.get("draft_error") or "no draft was produced") if not has_draft else None,
@@ -181,9 +207,12 @@ def _record(spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: 
         "candidate_stop_rate": sum(stop.get("candidate_id") is not None for stop in stops) / len(stops) if stops else 0.0,
         "duplicate_stops": duplicate_count,
         "stops_without_kind": sum(not stop.get("kind") for stop in stops),
+        "interest_coverage": trip_interest_coverage(request.get("interests", []), stops),
+        "distinct_areas_per_day": distinct_areas_per_day,
         "stops_per_day": [len(day.get("stops", [])) for day in days],
-        "estimate_inr": breakdown["estimate_inr"],
-        "budget_inr": request.get("budget"),
+        "estimate_inr": estimate,
+        "budget_inr": budget,
+        "estimate_budget_ratio": estimate / budget if estimate is not None and budget else None,
         "seconds": round(seconds, 4),
         "real_model_calls": calls,
     }
@@ -204,6 +233,8 @@ def _read_existing(path: Path, mode: str, no_retrieval: bool) -> list[dict[str, 
                     and "candidate_stop_rate" in row
                     and "duplicate_stops" in row
                     and "stops_without_kind" in row
+                    and "interest_coverage" in row
+                    and "distinct_areas_per_day" in row
                 )
             ]
     except (OSError, ValueError, AttributeError):
@@ -245,6 +276,7 @@ def evaluate(
     output_path: Path,
     planner: Callable[[dict[str, Any], bool, bool], tuple[dict[str, Any], float]] = _plan_one,
     quota_count: Callable[[], int] = get_model_call_count,
+    planner_name: str | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     partial_path = _partial_path(output_path) if mode == "live" else output_path
     results = (
@@ -271,7 +303,10 @@ def evaluate(
             stopped_at_cap = True
             break
         after = quota_count() if mode == "live" else 0
-        row = _record(trip, state, seconds, after - before)
+        row = _record(
+            trip, state, seconds, after - before,
+            planner_name or ("rules" if mode == "offline" else "llm"),
+        )
         results = _merge_results(results, [row])
         if _status(row) != "no_draft":
             completed.add(trip["id"])
@@ -295,8 +330,8 @@ def _print_report(
     total = total_trips if total_trips is not None else len(results)
     no_draft = sum(_status(row) == "no_draft" for row in results)
     print(f"Trips without a draft: {no_draft} of {total}")
-    print("| Trip | Status / cause | Checks | Revisions | Unresolved | Unverified | Unsupported rate | Candidate rate | Duplicates | No kind | Stops/day | Estimate / budget (INR) | Seconds | Calls |")
-    print("|---|---|---|---:|---|---:|---:|---:|---:|---:|---|---:|---:|---:|")
+    print("| Trip | Planner | Status / cause | Checks | Revisions | Unresolved | Unsupported | Duplicates | No kind | Interest coverage | Areas/day | Estimate / budget (INR) | Seconds | Calls |")
+    print("|---|---|---|---|---:|---|---:|---:|---:|---:|---|---:|---:|---:|")
     for row in results:
         checks = "/".join("PASS" if row.get("checks", {}).get(name, False) else "FAIL" for name in REQUIRED_CHECKS)
         unresolved = "; ".join(row["unresolved"]) or "-"
@@ -310,7 +345,9 @@ def _print_report(
             "unsupported_stop_rate",
             row.get("unverified_stops", 0) / stop_count if stop_count else 0.0,
         )
-        print(f"| {row['id']} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {row['unverified_stops']} | {unsupported_rate:.1%} | {row.get('candidate_stop_rate', 0.0):.1%} | {row.get('duplicate_stops', 0)} | {row.get('stops_without_kind', 0)} | {','.join(map(str, row['stops_per_day']))} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
+        areas = ",".join(map(str, row.get("distinct_areas_per_day", []))) or "-"
+        interest = row.get("interest_coverage", 0.0)
+        print(f"| {row['id']} | {row.get('planner', mode)} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {unsupported_rate:.1%} | {row.get('duplicate_stops', 0)} | {row.get('stops_without_kind', 0)} | {interest:.1%} | {areas} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
     summary = summarize(results)
     print("\nSummary")
     print(f"Trips without a draft: {no_draft} of {total}")
@@ -323,6 +360,10 @@ def _print_report(
     print(f"Stops from named candidates: {summary['candidate_stop_rate']:.1%}")
     print(f"Duplicate stops: {summary['duplicate_stops']} ({summary['mean_duplicate_stops_per_plan']:.2f} per plan)")
     print(f"Stops without kind: {summary['stops_without_kind']} ({summary['stop_kind_missing_rate']:.1%})")
+    print(f"Interest coverage: {summary['interest_coverage']:.1%}")
+    print(f"Mean distinct areas per day: {summary['mean_distinct_areas_per_day']:.2f}")
+    print(f"Budget pass rate: {summary['budget_pass_rate']:.1%}")
+    print(f"Mean estimate / budget ratio: {summary['mean_estimate_budget_ratio']:.2f}")
     print(f"Empty days: {summary['empty_days']}")
     print(f"Mean seconds: {summary['mean_seconds']:.2f}")
     if mode == "live" and no_draft > total / 2:
@@ -331,22 +372,77 @@ def _print_report(
         print(f"Stopped before the remaining daily call allowance fell below {CALLS_PER_TRIP_ESTIMATE}; rerun later to resume remaining trips.")
 
 
+def _comparison_winner(rules_value: float, llm_value: float, direction: str, threshold: float) -> str:
+    difference = rules_value - llm_value
+    if abs(difference) < threshold:
+        return "unclear"
+    if direction == "higher":
+        return "rules" if difference > 0 else "llm"
+    return "rules" if difference < 0 else "llm"
+
+
+def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str, Any]]) -> None:
+    rules = summarize(rules_rows)
+    llm = summarize(llm_rows)
+    metrics = [
+        ("Checks passed", "checks_passed_rate", "higher", 0.05, "percent"),
+        ("Trips passing every check", "all_checks_passed_rate", "higher", 0.05, "percent"),
+        ("Unsupported stops", "unsupported_stop_rate", "lower", 0.05, "percent"),
+        ("Duplicate stops per plan", "mean_duplicate_stops_per_plan", "lower", 0.1, "number"),
+        ("Stops without kind", "stop_kind_missing_rate", "lower", 0.05, "percent"),
+        ("Interest coverage", "interest_coverage", "higher", 0.05, "percent"),
+        ("Distinct areas per day", "mean_distinct_areas_per_day", "lower", 0.5, "number"),
+        ("Budget pass rate", "budget_pass_rate", "higher", 0.05, "percent"),
+        ("Seconds per trip", "mean_seconds", "lower", 0.25, "number"),
+        ("Real calls per trip", "mean_real_model_calls", "lower", 0.25, "number"),
+    ]
+    print("\nPlanner comparison")
+    print("| Metric | rules | llm | Clearly better |")
+    print("|---|---:|---:|---|")
+    for label, key, direction, threshold, style in metrics:
+        rules_value = rules.get(key, 0.0)
+        llm_value = llm.get(key, 0.0)
+        winner = _comparison_winner(rules_value, llm_value, direction, threshold)
+        render = (lambda value: f"{value:.1%}") if style == "percent" else (lambda value: f"{value:.2f}")
+        print(f"| {label} | {render(rules_value)} | {render(llm_value)} | {winner} |")
+    print("| Mean estimate / budget ratio | "
+          f"{rules['mean_estimate_budget_ratio']:.2f} | {llm['mean_estimate_budget_ratio']:.2f} | unclear |")
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
-    mode = "live" if args.live else "offline"
-    suffix = f"_{mode}" + ("_no_retrieval" if args.no_retrieval else "") + ".json"
+    if args.planner == "llm" and not args.live:
+        parser.error("--planner llm requires --live")
+    if args.planner == "rules" and args.live:
+        parser.error("--live requires --planner llm")
+    mode = "live" if args.planner == "llm" else "offline"
+    suffix = f"_{args.planner}" + ("_no_retrieval" if args.no_retrieval else "") + ".json"
     output_path = RESULTS_DIR / f"results{suffix}"
     trips = json.loads(TRIPS_PATH.read_text(encoding="utf-8"))
     if args.live:
         print("Live evaluation uses the configured model provider and daily quota.")
-    results, stopped = evaluate(trips, mode, args.no_retrieval, output_path)
+    results, stopped = evaluate(
+        trips, mode, args.no_retrieval, output_path, planner_name=args.planner,
+    )
     final_path = output_path if mode != "live" or all(_status(row) != "no_draft" for row in results) and len({row['id'] for row in results if _status(row) != 'no_draft'}) == len(trips) else _partial_path(output_path)
     print(f"Results saved to {final_path.relative_to(PROJECT_ROOT)}")
     _print_report(results, stopped, mode=mode, total_trips=len(trips))
+    other_name = "llm" if args.planner == "rules" else "rules"
+    other_mode = "live" if other_name == "llm" else "offline"
+    other_path = RESULTS_DIR / (f"results_{other_name}" + ("_no_retrieval" if args.no_retrieval else "") + ".json")
+    if other_name == "llm":
+        partial_other = _partial_path(other_path)
+        other_path = partial_other if partial_other.exists() and not other_path.exists() else other_path
+    other_rows = _read_existing(other_path, other_mode, args.no_retrieval)
+    if other_rows:
+        if args.planner == "rules":
+            _print_comparison(results, other_rows)
+        else:
+            _print_comparison(other_rows, results)
     return 0
 
 

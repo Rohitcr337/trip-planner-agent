@@ -50,13 +50,26 @@ def _tokens(value: str) -> set[str]:
 def canonical_interests(interests: list[str]) -> set[str]:
     canonical = set()
     for interest in interests:
-        words = _tokens(str(interest))
+        words = [
+            word for word in re.findall(r"[a-z0-9]+", str(interest).casefold())
+            if word not in {"and", "or"}
+        ]
         if not words:
             continue
-        key = " ".join(sorted(words))
-        canonical.add(INTEREST_ALIASES.get(key, key))
-        for word in words:
-            canonical.add(INTEREST_ALIASES.get(word, word))
+        normalized_words = _tokens(" ".join(words))
+        key = " ".join(sorted(normalized_words))
+        if key in INTEREST_ALIASES:
+            canonical.add(INTEREST_ALIASES[key])
+            continue
+        if key in INTEREST_LEXICON:
+            canonical.add(key)
+            continue
+        word_categories = {
+            INTEREST_ALIASES.get(word, word)
+            for word in normalized_words
+            if INTEREST_ALIASES.get(word, word) in INTEREST_LEXICON
+        }
+        canonical.update(word_categories or {" ".join(words)})
     return canonical
 
 
@@ -81,7 +94,6 @@ def interest_coverage(interests: list[str], name: str, kind: str | None, excerpt
     """Share of requested interest categories evidenced by a stop."""
     requested = {
         interest for interest in canonical_interests(interests)
-        if interest in INTEREST_LEXICON
     }
     if not requested:
         return 0.0
@@ -91,3 +103,25 @@ def interest_coverage(interests: list[str], name: str, kind: str | None, excerpt
         if interest_score([interest], text, kind) > 0
     }
     return len(matched) / len(requested)
+
+
+def trip_interest_coverage(interests: list[str], stops: list[dict[str, Any]]) -> float:
+    """Share of requested interest categories evidenced by any stop in a plan."""
+    requested = {
+        interest for interest in canonical_interests(interests)
+        if interest in INTEREST_LEXICON
+    }
+    if not requested:
+        return 0.0
+    covered = set()
+    for interest in requested:
+        if any(
+            interest_score(
+                [interest],
+                f"{stop.get('name', '')} {stop.get('kind') or ''} {stop.get('excerpt', '')}",
+                stop.get("kind"),
+            ) > 0
+            for stop in stops
+        ):
+            covered.add(interest)
+    return len(covered) / len(requested)

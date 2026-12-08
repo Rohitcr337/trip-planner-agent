@@ -1,4 +1,7 @@
 import json
+import pytest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from backend.app.quota import ModelCallLimitReached
 from scripts import eval_trips
@@ -50,6 +53,13 @@ def test_summary_metrics_use_completed_trip_values():
         "mean_duplicate_stops_per_plan": 0.0,
         "stops_without_kind": 0,
         "stop_kind_missing_rate": 0.0,
+        "checks_passed_rate": 0.0,
+        "all_checks_passed_rate": 1.0,
+        "interest_coverage": 0.0,
+        "mean_distinct_areas_per_day": 0.0,
+        "mean_estimate_budget_ratio": 0.0,
+        "budget_pass_rate": 0.0,
+        "mean_real_model_calls": 0.0,
         "empty_days": 1,
         "mean_seconds": 3.0,
     }
@@ -132,11 +142,19 @@ def test_mid_trip_cap_failure_keeps_completed_results_for_resume(tmp_path):
 
 def test_flags_default_to_offline_and_support_live_and_no_retrieval():
     parser = eval_trips.build_parser()
+    assert parser.parse_args([]).planner == "rules"
     assert parser.parse_args([]).live is False
     assert parser.parse_args(["--offline"]).offline is True
-    live = parser.parse_args(["--live", "--no-retrieval"])
+    live = parser.parse_args(["--planner", "llm", "--live", "--no-retrieval"])
     assert live.live is True
     assert live.no_retrieval is True
+    assert parser.parse_args(["--planner", "llm", "--live"]).planner == "llm"
+
+
+def test_llm_planner_requires_live_mode(monkeypatch, tmp_path):
+    monkeypatch.setattr(eval_trips, "RESULTS_DIR", tmp_path)
+    with pytest.raises(SystemExit):
+        eval_trips.main(["--planner", "llm"])
 
 
 def test_no_retrieval_flag_is_passed_to_planner(tmp_path):
@@ -146,10 +164,28 @@ def test_no_retrieval_flag_is_passed_to_planner(tmp_path):
         seen.append((offline, no_retrieval))
         return _state(), 0.1
 
-    eval_trips.evaluate(
+    rows, _ = eval_trips.evaluate(
         [{"id": "test"}], "offline", True, tmp_path / "out.json", planner=planner,
     )
     assert seen == [(True, True)]
+    assert rows[0]["planner"] == "rules"
+
+
+def test_rules_and_llm_planners_share_the_graph_with_only_rules_getting_fake_model():
+    states = []
+    spec = {
+        "id": "fixture", "destination": "Jaipur", "days": 1, "budget": 5000,
+        "interests": ["history"], "style": "relaxed",
+    }
+    with patch.object(
+        eval_trips, "planning_graph",
+        SimpleNamespace(invoke=lambda state: states.append(state) or {"draft": None}),
+    ):
+        eval_trips._plan_one(spec, True, True)
+        eval_trips._plan_one(spec, False, True)
+    assert states[0]["fake_model"] is not None
+    assert states[1]["fake_model"] is None
+    assert states[0]["request"] == states[1]["request"]
 
 
 def test_no_draft_status_records_cause_and_pass_rates_exclude_it():
@@ -189,6 +225,43 @@ def test_record_reports_candidate_coverage_duplicates_and_missing_kind():
     assert row["candidate_stop_rate"] == 2 / 3
     assert row["duplicate_stops"] == 1
     assert row["stops_without_kind"] == 1
+
+
+def test_record_tracks_interest_coverage_area_spread_and_budget_ratio():
+    state = _state(stops=[
+        {"name": "Amber Fort", "area": "Amer", "kind": "sight", "excerpt": "Historic royal fort with heritage rooms.", "est_cost_inr": 100},
+        {"name": "Baga Beach", "area": "North Goa", "kind": "sight", "excerpt": "A sandy beach along the coastline.", "est_cost_inr": 100},
+    ])
+    state["request"]["interests"] = ["history", "beaches"]
+    row = eval_trips._record({"id": "metrics", **state["request"]}, state, 1.0, 2, "rules")
+    assert row["planner"] == "rules"
+    assert row["interest_coverage"] == 1.0
+    assert row["distinct_areas_per_day"] == [2, 0]
+    assert row["estimate_budget_ratio"] == row["estimate_inr"] / 5000
+    assert row["checks_passed"] == len(eval_trips.REQUIRED_CHECKS)
+
+
+def test_comparison_report_marks_clear_winner_only(capsys):
+    rules = [{
+        "id": "trip", "status": "planned", "all_checks_passed": True,
+        "revisions": 0, "unverified_stops": 0, "unsupported_stops": 0,
+        "stops_per_day": [2], "seconds": 1.0, "real_model_calls": 0,
+        "checks": {"budget": True}, "checks_passed_rate": 1.0,
+        "interest_coverage": 0.5, "distinct_areas_per_day": [2],
+        "estimate_budget_ratio": 0.8, "duplicate_stops": 0,
+        "stops_without_kind": 0,
+    }]
+    llm = [{
+        **rules[0], "all_checks_passed": False, "checks_passed_rate": 0.5,
+        "interest_coverage": 1.0, "distinct_areas_per_day": [3],
+        "seconds": 8.0, "real_model_calls": 2, "checks": {"budget": False},
+        "estimate_budget_ratio": 1.2,
+    }]
+    eval_trips._print_comparison(rules, llm)
+    output = capsys.readouterr().out
+    assert "| Metric | rules | llm | Clearly better |" in output
+    assert "Checks passed" in output and "rules" in output and "llm" in output
+    assert "Mean estimate / budget ratio" in output
 
 
 def test_resume_retries_no_draft_rows_but_skips_drafted_rows(tmp_path):

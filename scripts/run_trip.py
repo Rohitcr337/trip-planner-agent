@@ -23,6 +23,7 @@ from backend.app.schemas import TripRequest
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Plan a city trip.")
+    parser.add_argument("--planner", choices=("rules", "llm"), default="rules")
     parser.add_argument("--city", required=True, choices=("Jaipur", "Chennai", "Goa"))
     parser.add_argument("--days", required=True, type=int)
     parser.add_argument("--budget", required=True, type=float, help="Total trip budget per person in INR")
@@ -179,6 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.planner == "llm" and args.offline:
+            parser.error("--planner llm requires --live")
+        if args.planner == "rules" and not args.offline:
+            parser.error("--live requires --planner llm")
         if args.days < 1 or args.days > 7:
             parser.error("--days must be between 1 and 7")
         if args.budget <= 0:

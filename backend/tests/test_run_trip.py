@@ -31,6 +31,7 @@ def test_arguments_default_to_offline_and_parse_trip_options():
         "--interests", "history, food", "--style", "packed", "--start-date", "2026-12-01",
     ])
     assert args.offline is True
+    assert args.planner == "rules"
     assert args.city == "Jaipur"
     assert args.days == 2
     assert args.interests == "history, food"
@@ -38,6 +39,15 @@ def test_arguments_default_to_offline_and_parse_trip_options():
     assert args.start_date == "2026-12-01"
     assert args.debug_save is False
     assert args.no_cache is False
+
+
+def test_llm_planner_requires_explicit_live_mode():
+    args = build_parser().parse_args([
+        "--city", "Jaipur", "--days", "1", "--budget", "5000",
+        "--interests", "history", "--planner", "llm", "--live",
+    ])
+    assert args.planner == "llm"
+    assert args.offline is False
 
 
 def test_script_help_works_from_another_working_directory(tmp_path):
@@ -104,7 +114,7 @@ def test_offline_fake_also_handles_revision_prompts():
 def test_no_draft_prints_reason_and_debug_save_prints_only_path(tmp_path, monkeypatch):
     args = build_parser().parse_args([
         "--city", "Goa", "--days", "2", "--budget", "5000",
-        "--interests", "beach", "--live", "--debug-save",
+        "--interests", "beach", "--planner", "llm", "--live", "--debug-save",
     ])
     monkeypatch.setattr("scripts.run_trip.PROJECT_ROOT", tmp_path)
     graph_result = {
@@ -130,7 +140,7 @@ def test_no_draft_prints_reason_and_debug_save_prints_only_path(tmp_path, monkey
 def test_live_runner_uses_structured_request_without_intake_model_call():
     args = build_parser().parse_args([
         "--city", "Jaipur", "--days", "1", "--budget", "5000",
-        "--interests", "history", "--live", "--no-weather", "--no-cache",
+        "--interests", "history", "--planner", "llm", "--live", "--no-weather", "--no-cache",
     ])
     model_response = json.dumps({
         "city": "Jaipur", "total_est_cost_inr": 10, "assumptions": [],
