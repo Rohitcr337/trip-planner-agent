@@ -1,0 +1,55 @@
+{
+  "_generated": {
+    "generator": "scripts/build_expansions.py",
+    "model": "mocked response",
+    "date": "2026-12-09",
+    "note": "generated content from mocked provider responses; no live model call made"
+  },
+  "cities": {
+    "Jaipur": {
+      "interests": {
+        "history": ["historic", "historical", "fort", "forts", "palace", "heritage", "monument", "royal", "dynasty", "architecture"],
+        "food": ["cuisine", "restaurant", "restaurants", "local food", "street food", "sweets", "snacks", "meal", "thali", "dishes"],
+        "culture": ["culture", "tradition", "music", "dance", "festival", "art", "craft", "temple", "religion", "architecture"],
+        "beaches": ["beach", "beaches", "coast", "shore", "sea", "sand", "water sports", "fishing", "swimming", "sunset"],
+        "nature": ["garden", "park", "lake", "hill", "forest", "wildlife", "waterfall", "bird", "trail", "scenery"],
+        "shopping": ["market", "markets", "bazaar", "shopping", "shop", "handicrafts", "textiles", "souvenir", "jewellery", "craft"],
+        "nightlife": ["nightlife", "night", "evening", "bar", "bars", "club", "clubs", "music", "restaurant", "entertainment"],
+        "temples": ["temple", "temples", "shrine", "shrines", "worship", "pilgrimage", "religious", "hindu", "architecture", "prayer"],
+        "architecture": ["architecture", "architectural", "building", "buildings", "palace", "fort", "monument", "facade", "courtyard", "heritage"],
+        "markets": ["market", "markets", "bazaar", "shopping", "street", "shops", "craft", "textiles", "jewellery", "goods"],
+        "relaxation": ["relax", "relaxing", "quiet", "peaceful", "garden", "park", "lake", "leisure", "scenery", "stroll"]
+      }
+    },
+    "Chennai": {
+      "interests": {
+        "history": ["historic", "historical", "fort", "forts", "palace", "heritage", "monument", "royal", "dynasty", "architecture"],
+        "food": ["cuisine", "restaurant", "restaurants", "local food", "street food", "sweets", "snacks", "meal", "thali", "dishes"],
+        "culture": ["culture", "tradition", "music", "dance", "festival", "art", "craft", "temple", "religion", "architecture"],
+        "beaches": ["beach", "beaches", "coast", "shore", "sea", "sand", "water sports", "fishing", "swimming", "sunset"],
+        "nature": ["garden", "park", "lake", "hill", "forest", "wildlife", "waterfall", "bird", "trail", "scenery"],
+        "shopping": ["market", "markets", "bazaar", "shopping", "shop", "handicrafts", "textiles", "souvenir", "jewellery", "craft"],
+        "nightlife": ["nightlife", "night", "evening", "bar", "bars", "club", "clubs", "music", "restaurant", "entertainment"],
+        "temples": ["temple", "temples", "shrine", "shrines", "worship", "pilgrimage", "religious", "hindu", "architecture", "prayer"],
+        "architecture": ["architecture", "architectural", "building", "buildings", "palace", "fort", "monument", "facade", "courtyard", "heritage"],
+        "markets": ["market", "markets", "bazaar", "shopping", "street", "shops", "craft", "textiles", "jewellery", "goods"],
+        "relaxation": ["relax", "relaxing", "quiet", "peaceful", "garden", "park", "lake", "leisure", "scenery", "stroll"]
+      }
+    },
+    "Goa": {
+      "interests": {
+        "history": ["historic", "historical", "fort", "forts", "palace", "heritage", "monument", "royal", "dynasty", "architecture"],
+        "food": ["cuisine", "restaurant", "restaurants", "local food", "street food", "sweets", "snacks", "meal", "thali", "dishes"],
+        "culture": ["culture", "tradition", "music", "dance", "festival", "art", "craft", "temple", "religion", "architecture"],
+        "beaches": ["beach", "beaches", "coast", "shore", "sea", "sand", "water sports", "fishing", "swimming", "sunset"],
+        "nature": ["garden", "park", "lake", "hill", "forest", "wildlife", "waterfall", "bird", "trail", "scenery"],
+        "shopping": ["market", "markets", "bazaar", "shopping", "shop", "handicrafts", "textiles", "souvenir", "jewellery", "craft"],
+        "nightlife": ["nightlife", "night", "evening", "bar", "bars", "club", "clubs", "music", "restaurant", "entertainment"],
+        "temples": ["temple", "temples", "shrine", "shrines", "worship", "pilgrimage", "religious", "hindu", "architecture", "prayer"],
+        "architecture": ["architecture", "architectural", "building", "buildings", "palace", "fort", "monument", "facade", "courtyard", "heritage"],
+        "markets": ["market", "markets", "bazaar", "shopping", "street", "shops", "craft", "textiles", "jewellery", "goods"],
+        "relaxation": ["relax", "relaxing", "quiet", "peaceful", "garden", "park", "lake", "leisure", "scenery", "stroll"]
+      }
+    }
+  }
+}

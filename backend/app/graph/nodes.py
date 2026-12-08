@@ -35,6 +35,7 @@ from backend.app.llm import (
     mark_last_call_outcome,
     reset_call_diagnostics,
 )
+from backend.app.query_expansions import expand_query
 from backend.app.retrieve import (
     INDEX_DIR, IndexMissingError, retrieve, retrieve_activity_passages,
     retrieve_baseline_passages,
@@ -257,16 +258,25 @@ def retrieve_node(state: TripState) -> TripState:
         for interest_word in re.findall(r"[a-z]+", interest.casefold())
     ):
         queries.append("restaurants eat dining cuisine")
+    original_queries = list(queries)
+    expanded_queries = [
+        expanded for expanded in (
+            " ".join([destination, expand_query(interests, destination)]),
+            *(expand_query([interest], destination) for interest in interests),
+        )
+        if expanded and expanded not in original_queries
+    ]
+    queries.extend(dict.fromkeys(expanded_queries))
     ranked = []
     for query_index, retrieval_query in enumerate(queries):
         for rank, passage in enumerate(
             retrieve(destination, retrieval_query, k=DRAFT_PASSAGE_K), start=1
         ):
-            ranked.append((rank, query_index, passage))
-    ranked.sort(key=lambda item: (item[0], item[1]))
+            ranked.append((query_index >= len(original_queries), rank, query_index, passage))
+    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
     passages = []
     seen = set()
-    for _, _, passage in ranked:
+    for _, _, _, passage in ranked:
         key = (
             passage.get("source_name"), passage.get("source_url"),
             passage.get("section"), passage.get("text"),

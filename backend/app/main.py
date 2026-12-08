@@ -38,6 +38,7 @@ from backend.app.quota import (
 from backend.app.retrieve import IndexMissingError
 from backend.app.schemas import TripRequest
 from backend.app.tools import CITY_COORDS
+from backend.app.query_expansions import INTEREST_SUGGESTIONS
 from backend.app.trips import (
     approve_trip,
     create_trip,
@@ -178,10 +179,7 @@ def options():
             "start": forecast_start.isoformat(),
             "end": forecast_end.isoformat(),
         },
-        "interest_suggestions": [
-            "history", "food", "culture", "beaches", "nature", "shopping",
-            "nightlife", "temples", "architecture", "markets", "relaxation",
-        ],
+        "interest_suggestions": list(INTEREST_SUGGESTIONS),
         "demo_mode": demo_mode,
         "login_required": not demo_mode,
     }

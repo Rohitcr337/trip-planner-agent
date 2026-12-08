@@ -27,7 +27,7 @@ def test_retrieve_node_builds_query_and_writes_passages():
     )
     fort = {"text": "A fort", "section": "See", "source_url": "a"}
     food = {"text": "A meal", "section": "Eat", "source_url": "b"}
-    with patch(
+    with patch("backend.app.graph.nodes.expand_query", side_effect=lambda interests, city: " ".join(interests)), patch(
         "backend.app.graph.nodes.retrieve",
         side_effect=[[fort], [food], [fort], [food]],
     ) as mocked:
@@ -62,7 +62,8 @@ def test_retrieve_node_builds_candidate_ids_from_interest_and_baseline_results()
     } for index, name in enumerate([
         "Lake Garden", "Old Palace", "Hill View", "River Park", "Stone Museum", "Blue Temple",
     ])]
-    with patch("backend.app.graph.nodes.retrieve", side_effect=[[interest], []]), \
+    with patch("backend.app.graph.nodes.expand_query", side_effect=lambda interests, city: " ".join(interests)), \
+         patch("backend.app.graph.nodes.retrieve", side_effect=[[interest], []]), \
          patch("backend.app.graph.nodes.retrieve_baseline_passages", return_value=baseline):
         result = retrieve_node(_state(request))
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import argparse
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from backend.app.retrieve import retrieve
+from backend.app.query_expansions import expand_query
 
 DEFAULT_CASES_PATH = ROOT / "backend" / "tests" / "retrieval_cases.json"
 
@@ -24,7 +26,7 @@ def _cases_path(filename: str | None) -> Path:
     return path if path.is_absolute() else ROOT / "backend" / "tests" / path
 
 
-def main(filename: str | None = None) -> None:
+def main(filename: str | None = None, expand: bool = False) -> None:
     cases = json.loads(_cases_path(filename).read_text(encoding="utf-8"))
     answerable = [case for case in cases if case.get("group", 1) != 3]
     evaluated: list[tuple[dict, list[dict], int | None]] = []
@@ -35,6 +37,18 @@ def main(filename: str | None = None) -> None:
     for case in cases:
         query = case.get("query", case.get("question", ""))
         results = retrieve(case["city"], query, k=4)
+        if expand:
+            expanded_query = expand_query([query], case["city"])
+            if expanded_query != query:
+                # Keep the baseline order intact; expanded results can fill spare slots.
+                seen = {(row.get("text"), row.get("section"), row.get("source_url")) for row in results}
+                for row in retrieve(case["city"], expanded_query, k=4):
+                    key = (row.get("text"), row.get("section"), row.get("source_url"))
+                    if key not in seen:
+                        results.append(row)
+                        seen.add(key)
+                    if len(results) == 4:
+                        break
         if case.get("group") == 3:
             hit = not results
             rejection_hits += hit
@@ -78,4 +92,8 @@ def main(filename: str | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else None)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cases", nargs="?", help="Optional retrieval case filename")
+    parser.add_argument("--expand", action="store_true", help="Append saved interest vocabulary")
+    args = parser.parse_args()
+    main(args.cases, expand=args.expand)
