@@ -25,13 +25,125 @@
     "budget_pass_rate": 0.8888888888888888,
     "mean_real_model_calls": 0.0,
     "empty_days": 2,
-    "mean_seconds": 0.08486666666666667
+    "mean_seconds": 0.08354444444444445
   },
   "results": [
     {
       "id": "jaipur-01",
       "planner": "rules",
       "destination": "Jaipur",
+      "request": {
+        "destination": "Jaipur",
+        "days": 2,
+        "budget": 12000.0,
+        "interests": [
+          "history",
+          "architecture"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-10"
+      },
+      "plan": {
+        "city": "Jaipur",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-10",
+            "stops": [
+              {
+                "name": "Amber Fort",
+                "candidate_id": 1,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Jaipur Restaurants",
+                "candidate_id": null,
+                "area": "Jaipur",
+                "time_slot": "afternoon",
+                "duration_minutes": 60,
+                "est_cost_inr": 150.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-11",
+            "stops": [
+              {
+                "name": "Jaigarh Fort",
+                "candidate_id": 2,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 250.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -67,13 +179,133 @@
       "estimate_inr": 2150.0,
       "budget_inr": 12000.0,
       "estimate_budget_ratio": 0.17916666666666667,
-      "seconds": 0.124,
+      "seconds": 0.1045,
       "real_model_calls": 0
     },
     {
       "id": "jaipur-02",
       "planner": "rules",
       "destination": "Jaipur",
+      "request": {
+        "destination": "Jaipur",
+        "days": 3,
+        "budget": 18000.0,
+        "interests": [
+          "food",
+          "markets"
+        ],
+        "style": "packed",
+        "start_date": "2026-12-16"
+      },
+      "plan": {
+        "city": "Jaipur",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-16",
+            "stops": [
+              {
+                "name": "Amber Fort",
+                "candidate_id": 1,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-17",
+            "stops": [
+              {
+                "name": "Jaigarh Fort",
+                "candidate_id": 2,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2026-12-18",
+            "stops": [
+              {
+                "name": "Jaipur Restaurants",
+                "candidate_id": 3,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 60,
+                "est_cost_inr": 150.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 250.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -111,13 +343,116 @@
       "estimate_inr": 3450.0,
       "budget_inr": 18000.0,
       "estimate_budget_ratio": 0.19166666666666668,
-      "seconds": 0.061,
+      "seconds": 0.0562,
       "real_model_calls": 0
     },
     {
       "id": "jaipur-03",
       "planner": "rules",
       "destination": "Jaipur",
+      "request": {
+        "destination": "Jaipur",
+        "days": 1,
+        "budget": 5000.0,
+        "interests": [
+          "culture",
+          "crafts"
+        ],
+        "style": "relaxed",
+        "start_date": "2027-01-07"
+      },
+      "plan": {
+        "city": "Jaipur",
+        "days": [
+          {
+            "day": 1,
+            "date": "2027-01-07",
+            "stops": [
+              {
+                "name": "Amber Fort",
+                "candidate_id": 1,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Jaigarh Fort",
+                "candidate_id": 2,
+                "area": "Jaipur",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Jaipur Restaurants",
+                "candidate_id": null,
+                "area": "Jaipur",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 150.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 250.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -151,13 +486,140 @@
       "estimate_inr": 850.0,
       "budget_inr": 5000.0,
       "estimate_budget_ratio": 0.17,
-      "seconds": 0.0519,
+      "seconds": 0.0493,
       "real_model_calls": 0
     },
     {
       "id": "jaipur-04",
       "planner": "rules",
       "destination": "Jaipur",
+      "request": {
+        "destination": "Jaipur",
+        "days": 4,
+        "budget": 25000.0,
+        "interests": [
+          "history",
+          "food"
+        ],
+        "style": "packed",
+        "start_date": null
+      },
+      "plan": {
+        "city": "Jaipur",
+        "days": [
+          {
+            "day": 1,
+            "date": null,
+            "stops": [
+              {
+                "name": "Amber Fort",
+                "candidate_id": 1,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": null,
+            "stops": [
+              {
+                "name": "Jaigarh Fort",
+                "candidate_id": 2,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": null,
+            "stops": [
+              {
+                "name": "Jaipur Restaurants",
+                "candidate_id": 3,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 60,
+                "est_cost_inr": 150.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 4,
+            "date": null,
+            "stops": [],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 250.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -197,13 +659,125 @@
       "estimate_inr": 4750.0,
       "budget_inr": 25000.0,
       "estimate_budget_ratio": 0.19,
-      "seconds": 0.0601,
+      "seconds": 0.0483,
       "real_model_calls": 0
     },
     {
       "id": "jaipur-05",
       "planner": "rules",
       "destination": "Jaipur",
+      "request": {
+        "destination": "Jaipur",
+        "days": 2,
+        "budget": 400.0,
+        "interests": [
+          "history",
+          "culture"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-13"
+      },
+      "plan": {
+        "city": "Jaipur",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-13",
+            "stops": [
+              {
+                "name": "Amber Fort",
+                "candidate_id": 1,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Jaipur Restaurants",
+                "candidate_id": null,
+                "area": "Jaipur",
+                "time_slot": "afternoon",
+                "duration_minutes": 60,
+                "est_cost_inr": 150.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-14",
+            "stops": [
+              {
+                "name": "Jaigarh Fort",
+                "candidate_id": 2,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 250.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": false,
         "logistics": true,
@@ -241,13 +815,107 @@
       "estimate_inr": 2150.0,
       "budget_inr": 400.0,
       "estimate_budget_ratio": 5.375,
-      "seconds": 0.183,
+      "seconds": 0.1052,
       "real_model_calls": 0
     },
     {
       "id": "jaipur-06",
       "planner": "rules",
       "destination": "Jaipur",
+      "request": {
+        "destination": "Jaipur",
+        "days": 3,
+        "budget": 14000.0,
+        "interests": [
+          "nature",
+          "photography"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-30"
+      },
+      "plan": {
+        "city": "Jaipur",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-30",
+            "stops": [
+              {
+                "name": "Jaigarh Fort",
+                "candidate_id": 2,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-31",
+            "stops": [
+              {
+                "name": "Jaipur Restaurants",
+                "candidate_id": null,
+                "area": "Jaipur",
+                "time_slot": "morning",
+                "duration_minutes": 60,
+                "est_cost_inr": 150.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2027-01-01",
+            "stops": [],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 200.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -285,13 +953,199 @@
       "estimate_inr": 3400.0,
       "budget_inr": 14000.0,
       "estimate_budget_ratio": 0.24285714285714285,
-      "seconds": 0.0456,
+      "seconds": 0.1075,
       "real_model_calls": 0
     },
     {
       "id": "chennai-01",
       "planner": "rules",
       "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 2,
+        "budget": 10000.0,
+        "interests": [
+          "history",
+          "architecture"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-09"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-09",
+            "stops": [
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-10",
+            "stops": [
+              {
+                "name": "Marina Beach",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 990.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -327,13 +1181,258 @@
       "estimate_inr": 2770.0,
       "budget_inr": 10000.0,
       "estimate_budget_ratio": 0.277,
-      "seconds": 0.0653,
+      "seconds": 0.0616,
       "real_model_calls": 0
     },
     {
       "id": "chennai-02",
       "planner": "rules",
       "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 3,
+        "budget": 16000.0,
+        "interests": [
+          "food",
+          "markets"
+        ],
+        "style": "packed",
+        "start_date": "2026-12-18"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-18",
+            "stops": [
+              {
+                "name": "Marina Beach",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chennai Restaurants",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 120.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-19",
+            "stops": [
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 5,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chepauk",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2026-12-20",
+            "stops": [
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1275.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -371,13 +1470,116 @@
       "estimate_inr": 4345.0,
       "budget_inr": 16000.0,
       "estimate_budget_ratio": 0.2715625,
-      "seconds": 0.0728,
+      "seconds": 0.0725,
       "real_model_calls": 0
     },
     {
       "id": "chennai-03",
       "planner": "rules",
       "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 1,
+        "budget": 4500.0,
+        "interests": [
+          "culture",
+          "music"
+        ],
+        "style": "relaxed",
+        "start_date": "2027-01-02"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2027-01-02",
+            "stops": [
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Marina Beach",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 495.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -411,13 +1613,266 @@
       "estimate_inr": 985.0,
       "budget_inr": 4500.0,
       "estimate_budget_ratio": 0.21888888888888888,
-      "seconds": 0.0564,
+      "seconds": 0.0604,
       "real_model_calls": 0
     },
     {
       "id": "chennai-04",
       "planner": "rules",
       "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 4,
+        "budget": 24000.0,
+        "interests": [
+          "history",
+          "food"
+        ],
+        "style": "packed",
+        "start_date": null
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": null,
+            "stops": [
+              {
+                "name": "Marina Beach",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chennai Restaurants",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 60,
+                "est_cost_inr": 120.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": null,
+            "stops": [
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": null,
+            "stops": [
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 4,
+            "date": null,
+            "stops": [
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 5,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chepauk",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  9
+                ],
+                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1275.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -457,13 +1912,199 @@
       "estimate_inr": 5635.0,
       "budget_inr": 24000.0,
       "estimate_budget_ratio": 0.23479166666666668,
-      "seconds": 0.0726,
+      "seconds": 0.0735,
       "real_model_calls": 0
     },
     {
       "id": "chennai-05",
       "planner": "rules",
       "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 2,
+        "budget": 350.0,
+        "interests": [
+          "history",
+          "culture"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-14"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-14",
+            "stops": [
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-15",
+            "stops": [
+              {
+                "name": "Marina Beach",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 990.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": false,
         "logistics": true,
@@ -501,13 +2142,233 @@
       "estimate_inr": 2770.0,
       "budget_inr": 350.0,
       "estimate_budget_ratio": 7.914285714285715,
-      "seconds": 0.1453,
+      "seconds": 0.1535,
       "real_model_calls": 0
     },
     {
       "id": "chennai-06",
       "planner": "rules",
       "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 3,
+        "budget": 13000.0,
+        "interests": [
+          "beaches",
+          "photography"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-26"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-26",
+            "stops": [
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chepauk",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  8
+                ],
+                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chennai Restaurants",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 120.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  9
+                ],
+                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-27",
+            "stops": [
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2026-12-28",
+            "stops": [
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1110.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -545,13 +2406,199 @@
       "estimate_inr": 4180.0,
       "budget_inr": 13000.0,
       "estimate_budget_ratio": 0.32153846153846155,
-      "seconds": 0.0578,
+      "seconds": 0.0602,
       "real_model_calls": 0
     },
     {
       "id": "goa-01",
       "planner": "rules",
       "destination": "Goa",
+      "request": {
+        "destination": "Goa",
+        "days": 2,
+        "budget": 15000.0,
+        "interests": [
+          "beaches",
+          "history"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-11"
+      },
+      "plan": {
+        "city": "Goa",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-11",
+            "stops": [
+              {
+                "name": "Candolim and Sinquerim",
+                "candidate_id": 1,
+                "area": "North Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Beaches in North Goa's Bardez taluka. Once humble fishing villages. Now the crowded concretised coast of North Goa. Goa's Benidorm. Or quickly getting to be as crowded.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Morjim beach",
+                "candidate_id": 3,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "A beautiful beach, inhabited by Russian tourists. This place is popular among kitesurfers due to the shallow depth of the sea and a very wide beach.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Anjuna beach",
+                "candidate_id": 5,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Close to the Chapora Fort, its key attraction is a magnificent Albuquerque Mansion built in 1920, flanked by octagonal towers and an attractive Mangalore tile-roof.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-12",
+            "stops": [
+              {
+                "name": "Chapora",
+                "candidate_id": 2,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Home of the Chapora fort. Close to Vagator and Anjuna beaches.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Palolem beach",
+                "candidate_id": 4,
+                "area": "situated in Canacona",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Southernmost beach in Goa, situated in Canacona taluka. Scenic and quiet with nearby islands. Good eating options.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Colva beach",
+                "candidate_id": 6,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Known for its scenic beauty. This is part of Salcete, Goa's only Catholic majority sub-district. Once a very hospitable area, now relations are getting monetised thanks to tourism.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 300.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -587,13 +2634,357 @@
       "estimate_inr": 3100.0,
       "budget_inr": 15000.0,
       "estimate_budget_ratio": 0.20666666666666667,
-      "seconds": 0.0732,
+      "seconds": 0.0758,
       "real_model_calls": 0
     },
     {
       "id": "goa-02",
       "planner": "rules",
       "destination": "Goa",
+      "request": {
+        "destination": "Goa",
+        "days": 3,
+        "budget": 22000.0,
+        "interests": [
+          "food",
+          "markets"
+        ],
+        "style": "packed",
+        "start_date": "2026-12-20"
+      },
+      "plan": {
+        "city": "Goa",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-20",
+            "stops": [
+              {
+                "name": "Panaji",
+                "candidate_id": 2,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "You will find many government run museums in Panaji, including the Goa State museum, the Kala Academy, the Central Library and the Goa Science Centre.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Religious Museum",
+                "candidate_id": 6,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "In Mormugao, you can find the Religious Museum of the Blessed Joseph Vaz.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Houses of Goa",
+                "candidate_id": 9,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Other museums of note are Gerard da Cunha's architectural museum Houses of Goa in Benaulim, Big Foot(aka Ancestral Goa) at Loutolim, Salcete, an attempt to illustrate and recreate Goa's traditional...",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Goa Restaurants",
+                "candidate_id": 1,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 200.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "The Goan staple diet consists of rice and fish curry, along with pickles and fried fish. This can be found on many of the beach shacks. The Goan cuisine is a blend of Portuguese and local flavours.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-21",
+            "stops": [
+              {
+                "name": "Naval Aviation Museum",
+                "candidate_id": 4,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "In Vasco da Gama, you can find the Naval Aviation Museum, a great place to see vintage aircraft.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Candolim",
+                "candidate_id": 7,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "An example of this is Subodh Kerkar's art gallery in Candolim.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Nuvem",
+                "candidate_id": null,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "There's even a vintage-cars collection of sorts -- Ashvek Vintage World, in Nuvem, Salcete The Latin Quarter of Panjim or Fontain has many heritage buildings, some preserved in their original...",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Goan",
+                "candidate_id": 14,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 200.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  11
+                ],
+                "excerpt": "The cashew was brought in by the Portuguese, and today it is integral to Goan society and the economy.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Drink"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2026-12-22",
+            "stops": [
+              {
+                "name": "Christian religious art",
+                "candidate_id": 5,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Old Goa is a great place to see examples of Christian religious art, and sometimes, secular art.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Goa Chitra Museum",
+                "candidate_id": 8,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Benaulim also has the Goa Chitra Museum, containing the largest collection of ethnographic artifacts ever assembled in one place.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Anjuna beach",
+                "candidate_id": null,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Close to the Chapora Fort, its key attraction is a magnificent Albuquerque Mansion built in 1920, flanked by octagonal towers and an attractive Mangalore tile-roof.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Panjim",
+                "candidate_id": 15,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 200.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  11
+                ],
+                "excerpt": "At one of the liquor outlets in Panjim, you can run into bus-loads of tourists picking up souvenirs of feni.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Drink"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1050.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -631,13 +3022,116 @@
       "estimate_inr": 5650.0,
       "budget_inr": 22000.0,
       "estimate_budget_ratio": 0.25681818181818183,
-      "seconds": 0.1185,
+      "seconds": 0.1151,
       "real_model_calls": 0
     },
     {
       "id": "goa-03",
       "planner": "rules",
       "destination": "Goa",
+      "request": {
+        "destination": "Goa",
+        "days": 1,
+        "budget": 6500.0,
+        "interests": [
+          "culture",
+          "crafts"
+        ],
+        "style": "relaxed",
+        "start_date": "2027-01-05"
+      },
+      "plan": {
+        "city": "Goa",
+        "days": [
+          {
+            "day": 1,
+            "date": "2027-01-05",
+            "stops": [
+              {
+                "name": "Christian religious art",
+                "candidate_id": 4,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "Old Goa is a great place to see examples of Christian religious art, and sometimes, secular art.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Candolim",
+                "candidate_id": 6,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "An example of this is Subodh Kerkar's art gallery in Candolim.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Panaji",
+                "candidate_id": 1,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "You will find many government run museums in Panaji, including the Goa State museum, the Kala Academy, the Central Library and the Goa Science Centre.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 150.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -671,13 +3165,465 @@
       "estimate_inr": 1150.0,
       "budget_inr": 6500.0,
       "estimate_budget_ratio": 0.17692307692307693,
-      "seconds": 0.0714,
+      "seconds": 0.0756,
       "real_model_calls": 0
     },
     {
       "id": "goa-04",
       "planner": "rules",
       "destination": "Goa",
+      "request": {
+        "destination": "Goa",
+        "days": 4,
+        "budget": 30000.0,
+        "interests": [
+          "history",
+          "food"
+        ],
+        "style": "packed",
+        "start_date": null
+      },
+      "plan": {
+        "city": "Goa",
+        "days": [
+          {
+            "day": 1,
+            "date": null,
+            "stops": [
+              {
+                "name": "Nuvem",
+                "candidate_id": null,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "There's even a vintage-cars collection of sorts -- Ashvek Vintage World, in Nuvem, Salcete The Latin Quarter of Panjim or Fontain has many heritage buildings, some preserved in their original...",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Christian religious art",
+                "candidate_id": 5,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Old Goa is a great place to see examples of Christian religious art, and sometimes, secular art.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Houses of Goa",
+                "candidate_id": 9,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Other museums of note are Gerard da Cunha's architectural museum Houses of Goa in Benaulim, Big Foot(aka Ancestral Goa) at Loutolim, Salcete, an attempt to illustrate and recreate Goa's traditional...",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Goa Restaurants",
+                "candidate_id": 1,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 200.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "The Goan staple diet consists of rice and fish curry, along with pickles and fried fish. This can be found on many of the beach shacks. The Goan cuisine is a blend of Portuguese and local flavours.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": null,
+            "stops": [
+              {
+                "name": "Anjuna beach",
+                "candidate_id": null,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Close to the Chapora Fort, its key attraction is a magnificent Albuquerque Mansion built in 1920, flanked by octagonal towers and an attractive Mangalore tile-roof.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Religious Museum",
+                "candidate_id": 6,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "In Mormugao, you can find the Religious Museum of the Blessed Joseph Vaz.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Arambol beach",
+                "candidate_id": null,
+                "area": "North Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "A quiet beach in North Goa near Pernem. Not too many facilities in terms of hotels or eateries. The water is shallow and good for swimming.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Goan",
+                "candidate_id": 14,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 200.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  12
+                ],
+                "excerpt": "The cashew was brought in by the Portuguese, and today it is integral to Goan society and the economy.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Drink"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": null,
+            "stops": [
+              {
+                "name": "Chapora",
+                "candidate_id": null,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Home of the Chapora fort. Close to Vagator and Anjuna beaches.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Candolim",
+                "candidate_id": 7,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "An example of this is Subodh Kerkar's art gallery in Candolim.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Asvem beach",
+                "candidate_id": null,
+                "area": "north Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Quieter beach in extreme north Goa's Pernem Taluka.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Panjim",
+                "candidate_id": 15,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 200.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  12
+                ],
+                "excerpt": "At one of the liquor outlets in Panjim, you can run into bus-loads of tourists picking up souvenirs of feni.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Drink"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 4,
+            "date": null,
+            "stops": [
+              {
+                "name": "Panaji",
+                "candidate_id": 2,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "You will find many government run museums in Panaji, including the Goa State museum, the Kala Academy, the Central Library and the Goa Science Centre.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Naval Aviation Museum",
+                "candidate_id": 4,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "In Vasco da Gama, you can find the Naval Aviation Museum, a great place to see vintage aircraft.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Goa Chitra Museum",
+                "candidate_id": 8,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Benaulim also has the Goa Chitra Museum, containing the largest collection of ethnographic artifacts ever assembled in one place.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Baga beach",
+                "candidate_id": null,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Family beach and charter tourist destination just outside Calangute.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1250.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -717,13 +3663,199 @@
       "estimate_inr": 7650.0,
       "budget_inr": 30000.0,
       "estimate_budget_ratio": 0.255,
-      "seconds": 0.1133,
+      "seconds": 0.1224,
       "real_model_calls": 0
     },
     {
       "id": "goa-05",
       "planner": "rules",
       "destination": "Goa",
+      "request": {
+        "destination": "Goa",
+        "days": 2,
+        "budget": 8500.0,
+        "interests": [
+          "history",
+          "culture"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-12"
+      },
+      "plan": {
+        "city": "Goa",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-12",
+            "stops": [
+              {
+                "name": "Christian religious art",
+                "candidate_id": 1,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Old Goa is a great place to see examples of Christian religious art, and sometimes, secular art.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Nuvem",
+                "candidate_id": 3,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "There's even a vintage-cars collection of sorts -- Ashvek Vintage World, in Nuvem, Salcete The Latin Quarter of Panjim or Fontain has many heritage buildings, some preserved in their original...",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Naval Aviation Museum",
+                "candidate_id": 5,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "In Vasco da Gama, you can find the Naval Aviation Museum, a great place to see vintage aircraft.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-13",
+            "stops": [
+              {
+                "name": "Candolim",
+                "candidate_id": 2,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "An example of this is Subodh Kerkar's art gallery in Candolim.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Panaji",
+                "candidate_id": 4,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "You will find many government run museums in Panaji, including the Goa State museum, the Kala Academy, the Central Library and the Goa Science Centre.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Religious Museum",
+                "candidate_id": 6,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "In Mormugao, you can find the Religious Museum of the Blessed Joseph Vaz.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 300.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -759,13 +3891,282 @@
       "estimate_inr": 3100.0,
       "budget_inr": 8500.0,
       "estimate_budget_ratio": 0.36470588235294116,
-      "seconds": 0.0698,
+      "seconds": 0.0741,
       "real_model_calls": 0
     },
     {
       "id": "goa-06",
       "planner": "rules",
       "destination": "Goa",
+      "request": {
+        "destination": "Goa",
+        "days": 3,
+        "budget": 18000.0,
+        "interests": [
+          "nature",
+          "beaches"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-28"
+      },
+      "plan": {
+        "city": "Goa",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-28",
+            "stops": [
+              {
+                "name": "Candolim and Sinquerim",
+                "candidate_id": 1,
+                "area": "North Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "Beaches in North Goa's Bardez taluka. Once humble fishing villages. Now the crowded concretised coast of North Goa. Goa's Benidorm. Or quickly getting to be as crowded.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Vagator beach",
+                "candidate_id": 4,
+                "area": "Bardez",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "In Bardez, neighbouring Anjuna. Frequented by Western backpackers and home to raves. 1. Wildlife sanctuaries and others There are several wildlife sanctuaries in the region.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Kitesurfing",
+                "candidate_id": 7,
+                "area": "North Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 175.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Not the best place in the world to try kite surfing, but it still has something to offer. Check Morjim, Arambol and Aswem beaches in North Goa.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-29",
+            "stops": [
+              {
+                "name": "Morjim beach",
+                "candidate_id": 2,
+                "area": "Goa",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "A beautiful beach, inhabited by Russian tourists. This place is popular among kitesurfers due to the shallow depth of the sea and a very wide beach.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chapora",
+                "candidate_id": 5,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "Home of the Chapora fort. Close to Vagator and Anjuna beaches.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Paragliding",
+                "candidate_id": 9,
+                "area": "North Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 175.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Check Arambol beach in North Goa for tandem paragliders.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2026-12-30",
+            "stops": [
+              {
+                "name": "Palolem beach",
+                "candidate_id": 3,
+                "area": "situated in Canacona",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Southernmost beach in Goa, situated in Canacona taluka. Scenic and quiet with nearby islands. Good eating options.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Colva beach",
+                "candidate_id": 6,
+                "area": "Goa",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 50.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  2
+                ],
+                "excerpt": "Known for its scenic beauty. This is part of Salcete, Goa's only Catholic majority sub-district. Once a very hospitable area, now relations are getting monetised thanks to tourism.",
+                "kind": "sight",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "See"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Relax at the beaches",
+                "candidate_id": 10,
+                "area": "Goa",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 175.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Goa has an almost unbroken 70 km coastline of beaches. Don't forget to carry suntan, towels and chappals along when hitting the beach.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Goa",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 825.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
       "checks": {
         "budget": true,
         "logistics": true,
@@ -803,7 +4204,7 @@
       "estimate_inr": 5425.0,
       "budget_inr": 18000.0,
       "estimate_budget_ratio": 0.3013888888888889,
-      "seconds": 0.0856,
+      "seconds": 0.0881,
       "real_model_calls": 0
     }
   ]

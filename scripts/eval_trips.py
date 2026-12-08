@@ -191,6 +191,11 @@ def _record(
         "id": spec["id"],
         "planner": planner_name or ("rules" if state.get("fake_model") is not None else "llm"),
         "destination": request.get("destination"),
+        "request": {
+            key: request.get(key)
+            for key in ("destination", "days", "budget", "interests", "style", "start_date")
+        },
+        "plan": draft if has_draft else None,
         "checks": checks,
         "checks_passed": sum(bool(value) for value in checks.values()),
         "checks_total": len(checks),
@@ -235,6 +240,7 @@ def _read_existing(path: Path, mode: str, no_retrieval: bool) -> list[dict[str, 
                     and "stops_without_kind" in row
                     and "interest_coverage" in row
                     and "distinct_areas_per_day" in row
+                    and "plan" in row
                 )
             ]
     except (OSError, ValueError, AttributeError):

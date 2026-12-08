@@ -22,3 +22,4 @@ Python/
 frontend/node_modules/
 frontend/dist/
 eval/*_partial.json
+eval/review_key.json

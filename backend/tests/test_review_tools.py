@@ -1,0 +1,101 @@
+import json
+
+import pytest
+
+from scripts.make_review_sheet import build_review_sheet, main as make_main
+from scripts.score_review import main as score_main, score_reviews
+
+
+def _row(index, planner, name):
+    return {
+        "id": f"trip-{index}", "planner": planner, "status": "planned",
+        "destination": "Jaipur",
+        "request": {"destination": "Jaipur", "days": 1, "budget": 5000,
+                    "interests": ["history"], "style": "relaxed"},
+        "plan": {"days": [{"day": 1, "stops": [{
+            "name": name, "area": "Old City", "kind": "sight",
+            "time_slot": "morning", "est_cost_inr": 100,
+            "excerpt": "A historic site with stone walls and courtyard views.",
+        }]}]},
+    }
+
+
+def test_review_sheet_selects_ten_seeded_trip_pairs_and_hides_planner_labels():
+    rules = [_row(i, "rules", f"Sample Place {i}") for i in range(12)]
+    llm = [_row(i, "llm", f"Sample Place {i}") for i in range(12)]
+    first_sheet, first_key = build_review_sheet(rules, llm, seed=17)
+    second_sheet, second_key = build_review_sheet(rules, llm, seed=17)
+    assert first_sheet == second_sheet
+    assert first_key == second_key
+    assert len(first_key["trips"]) == 10
+    assert first_sheet.count("### Plan A") == 10
+    assert first_sheet.count("### Plan B") == 10
+    assert "Your choice (A or B): ____________________" in first_sheet
+    assert "Reason: ____________________" in first_sheet
+    assert "Sample Place" in first_sheet
+    assert "Guide Place" not in first_sheet and "Model Place" not in first_sheet
+    assert "rules" not in first_sheet.casefold() and "llm" not in first_sheet.casefold()
+    for mapping in first_key["trips"].values():
+        assert set(mapping) == {"A", "B"}
+        assert set(mapping.values()) == {"rules", "llm"}
+
+
+def test_review_sheet_requires_ten_shared_plans():
+    with pytest.raises(ValueError, match="Need 10 trips"):
+        build_review_sheet([_row(1, "rules", "A")], [_row(1, "llm", "B")])
+
+
+def test_score_sheet_counts_preferences_and_unanswered_trips():
+    rules = [_row(i, "rules", f"Guide Place {i}") for i in range(10)]
+    llm = [_row(i, "llm", f"Model Place {i}") for i in range(10)]
+    sheet, key = build_review_sheet(rules, llm, seed=9)
+    choices = []
+    expected = {"rules": 0, "llm": 0}
+    for index, mapping in enumerate(key["trips"].values()):
+        choice = "A" if index < 6 else "B"
+        expected[mapping[choice]] += 1
+        choices.append(choice)
+    filled = sheet
+    for choice in choices:
+        filled = filled.replace(
+            "Your choice (A or B): ____________________",
+            f"Your choice (A or B): {choice}", 1,
+        )
+    result = score_reviews(filled, key)
+    assert result["rules_preferred"] == expected["rules"]
+    assert result["llm_preferred"] == expected["llm"]
+    assert result["scored"] == 10
+    assert result["unscored"] == 0
+
+
+def test_make_review_sheet_cli_writes_sheet_and_key(tmp_path):
+    rules_path = tmp_path / "rules.json"
+    llm_path = tmp_path / "llm.json"
+    rules_path.write_text(json.dumps({"results": [_row(i, "rules", f"Guide Place {i}") for i in range(10)]}), encoding="utf-8")
+    llm_path.write_text(json.dumps({"results": [_row(i, "llm", f"Model Place {i}") for i in range(10)]}), encoding="utf-8")
+    sheet_path = tmp_path / "review.md"
+    key_path = tmp_path / "key.json"
+    assert make_main([
+        "--rules", str(rules_path), "--llm", str(llm_path),
+        "--sheet", str(sheet_path), "--key", str(key_path),
+    ]) == 0
+    assert sheet_path.exists()
+    assert len(json.loads(key_path.read_text(encoding="utf-8"))["trips"]) == 10
+
+
+def test_score_review_cli_reads_filled_sheet_and_prints_counts(tmp_path, capsys):
+    sheet_path = tmp_path / "review.md"
+    key_path = tmp_path / "key.json"
+    sheet_path.write_text(
+        "## Trip one\nYour choice (A or B): A\n\n## Trip two\nYour choice (A or B): B\n",
+        encoding="utf-8",
+    )
+    key_path.write_text(json.dumps({"trips": {
+        "one": {"A": "rules", "B": "llm"},
+        "two": {"A": "llm", "B": "rules"},
+    }}), encoding="utf-8")
+    assert score_main(["--sheet", str(sheet_path), "--key", str(key_path)]) == 0
+    output = capsys.readouterr().out
+    assert "Rules preferred: 2" in output
+    assert "LLM preferred: 0" in output
+    assert "Unscored trips: 0" in output
