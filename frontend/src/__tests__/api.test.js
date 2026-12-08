@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { API_URL, approveTrip, createEventParser, createTrip, deleteTrip, fetchOptions, fetchTrip, listTrips, MESSAGES, streamPlan } from "../api.js";
+import { API_URL, approveTrip, createEventParser, createTrip, deleteTrip, fetchOptions, fetchTrip, listTrips, MESSAGES, parseTripDescription, streamPlan } from "../api.js";
 import { clearSession, setSession } from "../auth.js";
 
 const request = { destination: "Jaipur", days: 2, budget: 10000, interests: ["history"], style: "relaxed", start_date: null };
@@ -134,6 +134,17 @@ describe("streamPlan", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(streamPlan(request, () => { throw new Error("consumer"); })).resolves.toEqual({ ok: true });
     spy.mockRestore();
+  });
+});
+
+describe("parseTripDescription", () => {
+  it("sends the bounded description as data and returns the proposed form fields", async () => {
+    const data = { request: { destination: "Goa", days: 2 }, missing: [], mode: "rules", message: null };
+    mockFetch(new Response(JSON.stringify(data), { status: 200 }));
+    await expect(parseTripDescription("two days by the sea")).resolves.toMatchObject({ ok: true, data });
+    expect(fetch).toHaveBeenCalledWith(`${API_URL}/parse-trip`, expect.objectContaining({
+      method: "POST", body: JSON.stringify({ text: "two days by the sea" }),
+    }));
   });
 });
 

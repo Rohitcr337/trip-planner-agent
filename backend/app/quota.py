@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 MAX_MODEL_CALLS_PER_DAY = 15
 PER_USER_DAILY_CALLS = int(os.getenv("PER_USER_DAILY_CALLS", "5"))
+DEFAULT_PARSE_CALLS_PER_USER_PER_DAY = 10
 CACHE_DIR = Path(__file__).resolve().parents[2] / "cache"
 _quota_lock = threading.Lock()
 
@@ -105,3 +106,44 @@ def record_user_model_call(user_id: int) -> int:
             )
         connection.commit()
         return max(0, PER_USER_DAILY_CALLS - count)
+
+
+def get_parse_calls_per_user_per_day() -> int:
+    raw = os.getenv("PARSE_CALLS_PER_USER_PER_DAY")
+    if raw is None or not raw.strip():
+        return DEFAULT_PARSE_CALLS_PER_USER_PER_DAY
+    try:
+        limit = int(raw.strip())
+    except ValueError as exc:
+        raise ValueError("PARSE_CALLS_PER_USER_PER_DAY must be a positive integer.") from exc
+    if limit <= 0:
+        raise ValueError("PARSE_CALLS_PER_USER_PER_DAY must be a positive integer.") from None
+    return limit
+
+
+def reserve_user_parse_call(user_id: int) -> int:
+    """Count one model-assisted parse and return the user's remaining daily allowance."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    from backend.app.db import connect
+
+    with _quota_lock:
+        limit = get_parse_calls_per_user_per_day()
+        with connect() as connection:
+            row = connection.execute(
+                "SELECT call_count FROM user_daily_parse_calls WHERE user_id = ? AND call_date = ?",
+                (user_id, today),
+            ).fetchone()
+            count = int(row["call_count"]) if row else 0
+            if count >= limit:
+                raise UserModelCallLimitReached(
+                    "Daily trip description limit reached. Please fill the remaining fields manually."
+                )
+            count += 1
+            connection.execute(
+                """INSERT INTO user_daily_parse_calls(user_id, call_date, call_count)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(user_id, call_date) DO UPDATE SET call_count = excluded.call_count""",
+                (user_id, today, count),
+            )
+            connection.commit()
+        return max(0, limit - count)

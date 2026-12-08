@@ -138,7 +138,7 @@ function Planner() {
           <h2 id="form-heading" className="text-h3 text-text">
             Plan your trip
           </h2>
-          <TripForm onSubmit={(request) => startPlan(request, avoid)} onRequestChange={handleFormRequestChange} planning={plan.status === "planning"} />
+          <TripForm onSubmit={(request) => startPlan(request, avoid)} onRequestChange={handleFormRequestChange} onAvoidChange={setAvoid} planning={plan.status === "planning"} />
         </section>
 
         <section aria-labelledby="results-heading" className="min-w-0">

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, Search } from "lucide-react";
 
 function fold(text) {
@@ -12,6 +12,10 @@ export default function DestinationCombobox({ id, names, value, onChange, invali
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;
   const messageId = `${baseId}-no-match`;
+
+  useEffect(() => {
+    if (value) setQuery(value);
+  }, [value]);
 
   const typed = fold(query);
   const matches = typed && query !== value ? names.filter((name) => fold(name).includes(typed)) : names;
@@ -69,7 +73,7 @@ export default function DestinationCombobox({ id, names, value, onChange, invali
         autoComplete="off"
         spellCheck={false}
         placeholder="Search a destination"
-        value={query}
+        value={value || query}
         onChange={handleInput}
         onKeyDown={handleKeyDown}
         onFocus={() => setOpen(true)}

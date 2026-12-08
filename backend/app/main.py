@@ -28,17 +28,23 @@ from backend.app.graph.state import TripState
 from backend.app.fake_model import create_fake_model
 from backend.app.checks import trip_cost_breakdown
 from backend.app.itinerary import attach_weather
-from backend.app.llm import ModelUnavailableError
+from backend.app.llm import ModelUnavailableError, ask
 from backend.app.quota import (
     ModelCallLimitReached,
     UserModelCallLimitReached,
     limit_reached,
     record_user_model_call,
+    reserve_user_parse_call,
 )
 from backend.app.retrieve import IndexMissingError
 from backend.app.schemas import TripRequest
 from backend.app.tools import CITY_COORDS
 from backend.app.query_expansions import INTEREST_SUGGESTIONS
+from backend.app.trip_parser import (
+    ParseTripBody, SUPPORTED_DESTINATIONS, cache_parse, cached_parse,
+    extract_model_object, merge_proposal, missing_fields, model_prompt,
+    model_result_values, parse_rules, validate_complete_trip,
+)
 from backend.app.trips import (
     approve_trip,
     create_trip,
@@ -183,6 +189,62 @@ def options():
         "demo_mode": demo_mode,
         "login_required": not demo_mode,
     }
+
+
+@app.post("/parse-trip")
+def parse_trip(body: ParseTripBody, authorization: str | None = Header(default=None)):
+    """Suggest form values from a short description; planning always needs a separate action."""
+    demo = _demo_mode_enabled()
+    user = current_user(authorization) if authorization and not demo else None
+    scope = f"user:{user['id']}" if user else ("demo" if demo else "guest")
+    cached = cached_parse(body.text, scope)
+    if cached is not None:
+        return cached
+
+    proposal, unsupported = parse_rules(body.text)
+    mode = "rules"
+    message = "That destination isn't available yet" if unsupported else ""
+    if not unsupported and any(field in missing_fields(proposal) for field in ("destination", "days", "budget")):
+        if demo or user is None:
+            pass
+        else:
+            try:
+                reserve_user_parse_call(user["id"])
+            except UserModelCallLimitReached as exc:
+                message = str(exc)
+            else:
+                try:
+                    raw = ask(model_prompt(body.text, proposal), json_mode=True)
+                    raw_object = extract_model_object(raw)
+                    proposed_destination = raw_object.get("destination")
+                    if proposed_destination is not None and proposed_destination not in SUPPORTED_DESTINATIONS:
+                        unsupported = True
+                        message = "That destination isn't available yet"
+                    else:
+                        model_values = model_result_values(raw)
+                        proposal = merge_proposal(proposal, model_values)
+                        mode = "model"
+                except Exception:
+                    # Provider and validation details may contain private input; return a calm fallback.
+                    logger.warning("Trip description model assistance was unavailable")
+                    message = "Some details could not be filled. Please review the form manually."
+
+    if unsupported:
+        proposal["destination"] = None
+    else:
+        try:
+            proposal = validate_complete_trip(proposal)
+        except ValidationError:
+            # Partial field suggestions are still useful; the form will show missing fields.
+            pass
+    result = {
+        "request": proposal,
+        "missing": missing_fields(proposal),
+        "mode": mode,
+        "message": message or None,
+    }
+    cache_parse(body.text, result, scope)
+    return result
 
 
 @app.post("/plan/intake", response_model=IntakeResponse, status_code=200)

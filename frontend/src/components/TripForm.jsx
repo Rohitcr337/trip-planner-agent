@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CircleAlert } from "lucide-react";
-import { fetchOptions } from "../api.js";
+import { fetchOptions, parseTripDescription } from "../api.js";
 import { useAuth } from "./AuthProvider.jsx";
 import ErrorAlert from "./ErrorAlert.jsx";
 import DestinationCombobox from "./DestinationCombobox.jsx";
@@ -141,12 +141,14 @@ function OptionsSkeleton() {
   );
 }
 
-export default function TripForm({ onSubmit, onRequestChange, planning = false }) {
+export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, planning = false }) {
   const { user, openSignIn } = useAuth();
   const [load, setLoad] = useState({ status: "loading", options: null, message: "" });
   const [values, setValues] = useState(null);
   const [showErrors, setShowErrors] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [description, setDescription] = useState("");
+  const [parseState, setParseState] = useState({ status: "idle", missing: [], message: "" });
   const summaryRef = useRef(null);
   const loadController = useRef(null);
 
@@ -229,6 +231,39 @@ export default function TripForm({ onSubmit, onRequestChange, planning = false }
     setAttempt((count) => count + 1);
   };
 
+  const fillFromDescription = async () => {
+    if (!description.trim() || parseState.status === "loading") return;
+    setParseState({ status: "loading", missing: [], message: "" });
+    const outcome = await parseTripDescription(description.trim());
+    if (!outcome.ok) {
+      setParseState({ status: "error", missing: [], message: outcome.message || "Trip details could not be read. Please try again." });
+      return;
+    }
+    const proposed = outcome.data?.request || {};
+    setValues((current) => {
+      if (!current) return current;
+      const interests = Array.isArray(proposed.interests) ? proposed.interests : [];
+      const selected = interests.filter((value) => options.interest_suggestions.includes(value));
+      const custom = interests.filter((value) => !options.interest_suggestions.includes(value));
+      return {
+        ...current,
+        destination: proposed.destination ?? (outcome.data?.message === "That destination isn't available yet" ? "" : current.destination),
+        days: proposed.days == null ? current.days : String(proposed.days),
+        budget: proposed.budget == null ? current.budget : String(proposed.budget),
+        interests: interests.length ? selected : current.interests,
+        otherInterests: interests.length ? custom.join(", ") : current.otherInterests,
+        style: options.styles.includes(proposed.style) ? proposed.style : current.style,
+        startDate: proposed.start_date ?? current.startDate,
+      };
+    });
+    if (Array.isArray(proposed.avoid)) onAvoidChange?.(proposed.avoid);
+    setParseState({
+      status: "complete",
+      missing: Array.isArray(outcome.data?.missing) ? outcome.data.missing : [],
+      message: outcome.data?.message || "Trip details added to the form. Review them before planning.",
+    });
+  };
+
   const daysHint = `From ${options.day_range.min} to ${options.day_range.max} days.`;
   const budgetHint = "Total per person, in INR, for the whole trip.";
   const otherHint = "Optional. Separate with commas, for example: street art, cycling.";
@@ -241,6 +276,35 @@ export default function TripForm({ onSubmit, onRequestChange, planning = false }
 
   return (
     <form noValidate onSubmit={handleSubmit} className="mt-6" aria-describedby={errorList.length ? "trip-errors-title" : undefined}>
+      <section aria-labelledby="describe-trip-heading" className="mb-6 rounded-control border border-border-strong bg-surface-muted p-4">
+        <h3 id="describe-trip-heading" className="text-small font-semibold text-text">Describe your trip</h3>
+        <label htmlFor="trip-description" className="sr-only">Describe your trip</label>
+        <textarea
+          id="trip-description"
+          maxLength={500}
+          rows={3}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="Tell us how long, your budget and what you enjoy"
+          aria-describedby="trip-description-hint"
+          className={`${inputBase} mt-2 min-h-24 resize-y border-border-strong py-3`}
+        />
+        <p id="trip-description-hint" className="mt-1 text-small text-text-muted">Up to 500 characters. This only fills the form for you to review.</p>
+        <button
+          type="button"
+          disabled={!description.trim() || parseState.status === "loading"}
+          onClick={fillFromDescription}
+          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-control border border-primary px-4 text-small font-semibold text-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {parseState.status === "loading" ? "Reading description…" : "Fill the form"}
+        </button>
+        {parseState.status === "error" && <p role="alert" className="mt-2 text-small text-danger">{parseState.message}</p>}
+        {parseState.status === "complete" && (
+          <p role="status" className="mt-2 text-small text-text-muted">
+            {parseState.message}{parseState.missing.length > 0 ? ` Could not find: ${parseState.missing.join(", ")}.` : ""}
+          </p>
+        )}
+      </section>
       {errorList.length > 0 && (
         <div
           ref={summaryRef}

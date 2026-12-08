@@ -1,14 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TripForm, { validateTrip } from "../components/TripForm.jsx";
-import { fetchOptions } from "../api.js";
+import { fetchOptions, parseTripDescription } from "../api.js";
 
-vi.mock("../api.js", () => ({ fetchOptions: vi.fn() }));
+vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), parseTripDescription: vi.fn() }));
 
 const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }, { name: "Chennai", lat: 13.1, lon: 80.3 }, { name: "Goa", lat: 15.5, lon: 73.8 }], styles: ["relaxed", "packed"], day_range: { min: 1, max: 7 }, forecast_window: { start: "2026-11-24", end: "2026-12-09" }, interest_suggestions: ["history", "food"] };
 const validValues = { destination: "Jaipur", days: "3", budget: "15000", interests: ["history"], otherInterests: "", style: "relaxed", startDate: "" };
 
-beforeEach(() => fetchOptions.mockResolvedValue({ ok: true, options }));
+beforeEach(() => {
+  fetchOptions.mockResolvedValue({ ok: true, options });
+  parseTripDescription.mockResolvedValue({ ok: false, message: "Unavailable" });
+});
 afterEach(() => vi.clearAllMocks());
 
 describe("validation", () => {
@@ -43,6 +46,50 @@ describe("validation", () => {
 });
 
 describe("TripForm", () => {
+  it("fills suggested fields for review without starting a plan", async () => {
+    const onSubmit = vi.fn();
+    const onAvoidChange = vi.fn();
+    parseTripDescription.mockResolvedValue({ ok: true, data: {
+      request: { destination: "Goa", days: 2, budget: 25000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-03", avoid: ["Example Fort"] },
+      missing: [], mode: "rules", message: null,
+    } });
+    render(<TripForm onSubmit={onSubmit} onAvoidChange={onAvoidChange} />);
+    await screen.findByLabelText("Start date");
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe your trip" }), { target: { value: "Two days, a budget, and food" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fill the form" }));
+    await waitFor(() => expect(screen.getByLabelText("Days").value).toBe("2"));
+    expect(screen.getByLabelText("Destination").value).toBe("Goa");
+    expect(screen.getByLabelText("Budget (INR)").value).toBe("25000");
+    expect(screen.getByRole("button", { name: "Food" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("Other interests").value).toBe("cycling");
+    expect(screen.getByLabelText("Packed").checked).toBe(true);
+    expect(screen.getByLabelText("Start date").value).toBe("2026-12-03");
+    expect(onAvoidChange).toHaveBeenCalledWith(["Example Fort"]);
+    expect(screen.getByRole("status").textContent).toMatch(/review them before planning/i);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("shows which fields the description could not identify", async () => {
+    parseTripDescription.mockResolvedValue({ ok: true, data: {
+      request: { destination: null, days: null, budget: null, interests: [], style: null, start_date: null, avoid: [] },
+      missing: ["destination", "days", "budget", "interests", "style"], mode: "rules", message: null,
+    } });
+    render(<TripForm onSubmit={vi.fn()} />);
+    await screen.findByLabelText("Start date");
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe your trip" }), { target: { value: "A short idea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fill the form" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Could not find: destination, days, budget, interests, style.");
+  });
+
+  it("shows a friendly description parsing error", async () => {
+    parseTripDescription.mockResolvedValue({ ok: false, message: "Please try again." });
+    render(<TripForm onSubmit={vi.fn()} />);
+    await screen.findByLabelText("Start date");
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe your trip" }), { target: { value: "Some trip" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fill the form" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Please try again.");
+  });
+
   it("shows the forecast window on the start date input", async () => {
     render(<TripForm onSubmit={vi.fn()} />);
     const date = await screen.findByLabelText("Start date");

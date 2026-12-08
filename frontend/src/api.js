@@ -281,3 +281,7 @@ export function fetchTrip(tripId) {
 export function deleteTrip(tripId) {
   return apiRequest(`/trips/${encodeURIComponent(tripId)}`, { method: "DELETE", auth: true });
 }
+
+export function parseTripDescription(text) {
+  return apiRequest("/parse-trip", { method: "POST", auth: true, body: { text } });
+}
