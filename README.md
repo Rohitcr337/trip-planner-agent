@@ -6,10 +6,26 @@ Cairn builds source-traced trip itineraries for Jaipur, Chennai and Goa. It comb
 
 ## How it works
 
-```text
-trip form -> intake -> retrieve guide passages -> fetch weather/costs
-          -> draft itinerary -> locate stops -> check/revise -> streamed result
+```mermaid
+flowchart LR
+  traveler["Traveler"] --> frontend["React frontend"]
+  frontend -->|"POST /plan"| guard["Request guard<br/>rate limit + 256 KB body cap"]
+  guard --> validate["TripRequest validation"]
+  validate --> intake["intake node"]
+  intake --> retrieve["retrieve node<br/>TF-IDF passages + saved query expansion"]
+  retrieve --> fetch["fetch node<br/>weather + cost estimates"]
+  fetch --> draft["draft node<br/>typed itinerary + source grounding"]
+  draft --> locate["locate node<br/>optional coordinates"]
+  locate --> check["check node<br/>budget, logistics, sources, avoid"]
+  check -->|"checks fail and revisions < 3"| revise["revise node"]
+  revise --> locate
+  check -->|"end: checks pass or draft missing"| stream["SSE step/result events"]
+  check -->|"checks fail at revision cap"| unresolved["mark_unresolved node"]
+  unresolved --> stream
+  stream --> frontend
 ```
+
+`/plan/intake` uses the same intake, retrieve and fetch prefix but stops before drafting. `/plan` streams each completed graph node as an SSE `step` event and ends with a `result` or `error` event.
 
 ## Features
 
@@ -139,21 +155,25 @@ npm test
 npm run build
 ```
 
-## Evaluation results
+## What I measured
 
-The easy set puts 20 of 20 answerable questions in the top 4, with 18 of 20 first and MRR 0.950. The hard set puts 8 of 15 answerable questions in the top 4, with 7 of 15 first and MRR 0.483; 3 of 5 unanswerable questions are rejected. TF-IDF is word-based, so wording and morphology can affect retrieval. See [docs/retrieval_results.md](docs/retrieval_results.md) for experiments that were tried and reverted.
+Retrieval uses the local TF-IDF index plus saved query expansion. On the easy set, 20 of 20 answerable questions appear in the top 4, with 18 of 20 first and MRR 0.950. On the hard set, 9 of 15 answerable questions appear in the top 4, with 7 of 15 first and MRR 0.500; 3 of 5 unanswerable questions are rejected. TF-IDF is word-based, so wording and morphology can still affect retrieval. See [docs/retrieval_results.md](docs/retrieval_results.md) for the baseline, expansion, phrasing and rejected experiments.
+
+The offline evaluation is a plumbing check, not a measure of real model quality: it runs the deterministic rules planner through the same graph. Across 18 trips, 16 of 18 first drafts passed every check (88.9%); after the bounded revision loop, 0 of 18 passed every check. The run averaged 0.33 revisions per trip, marked 0% of stops unverified, used guide candidates for 75.7% of stops, produced 2 empty days, took about 0.08 seconds per trip and made 0 real model calls. See [docs/evaluation.md](docs/evaluation.md) and `eval/results_rules.json`. Live evaluation has not yet been run.
 
 ## Limitations
 
 - Only three destinations are supported.
 - Costs are estimates, not live prices.
-- Retrieval is word-based rather than neural.
+- Retrieval is word-based rather than neural; the hard retrieval set still misses some answerable questions.
 - The model provider has a small daily free-tier quota; live planning is capped per user and globally.
-- Hosted deployment remains on the roadmap.
+- Public-link rate limits and body limits are in-memory and per instance, so they reset when the service restarts or scales.
+- A Render blueprint is included, but no hosted deployment has been created or verified.
+- Live model quality is unmeasured until a live evaluation run is completed.
 
 ## Roadmap
 
-Neural embeddings and hosted deployment are planned.
+Neural embeddings, a verified hosted deployment and persistent public storage are planned.
 
 ## Data note
 
