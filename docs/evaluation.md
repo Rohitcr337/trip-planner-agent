@@ -14,7 +14,7 @@ The LLM planner runs the same planning graph, itinerary validation and checks. I
 .\.venv\Scripts\python.exe -m scripts.eval_trips --planner llm --live
 ```
 
-Each planner writes a separate result file. When results for both planners exist, the command prints a side-by-side summary and marks a winner only when the difference exceeds a clarity threshold. LLM results can be partial when the daily cap stops a run; rerunning resumes the saved evaluation.
+Each planner writes a separate result file. When results for both planners exist, the command prints a side-by-side summary over only the trips that both planners drafted, says how many those are, and marks a winner only when the difference exceeds a clarity threshold. LLM results can be partial when the daily cap stops a run; rerunning resumes the saved evaluation.
 
 ## Offline run
 
@@ -72,7 +72,7 @@ These are partial, small-sample provider-stability results, not a measurement of
 
 ### Paired retrieval vs no-retrieval coverage
 
-Both files share the eight trip ids attempted by the retrieval run. Only `jaipur-01`, `jaipur-02` and `jaipur-03` produced drafts in both runs, so the paired evidence is extremely thin. The table below is a coverage view over the shared attempted ids, not a completed comparison; `no draft` rows are shown for coverage and are not counted as passes.
+Both files share the eight trip ids attempted by the retrieval run. Only `jaipur-01`, `jaipur-02` and `jaipur-03` produced drafts in both runs, so the paired evidence is extremely thin. The paired table printed by the command now lists only trips that drafted in both runs; the recorded table below is a coverage view over the shared attempted ids, not a completed comparison, and `no draft` rows are shown for coverage and are not counted as passes.
 
 | Trip | Retrieval result | No-retrieval result | Checks with | Checks without | Unsupported with | Unsupported without | Tokens with | Tokens without |
 |---|---|---|---|---|---:|---:|---:|---:|
@@ -92,11 +92,11 @@ Both files share the eight trip ids attempted by the retrieval run. Only `jaipur
 - **Duplicates:** Repeated normalized stop names within one itinerary. Different places with similar names may be grouped together.
 - **Stops without kind:** Stops missing the sight, activity or food label. This checks output completeness, not whether the label is culturally correct.
 - **Interest coverage:** Share of requested interest categories for which at least one stop's name, kind or excerpt matches `INTEREST_LEXICON`. It is a word match and does not understand synonyms or measure traveler satisfaction.
-- **Distinct areas per day:** Number of different non-empty area labels for each day. Fewer can mean less backtracking, but labels may be broad and the count does not measure road distance or conditions.
+- **Distinct areas per day:** Number of different non-empty area labels for each day, excluding the destination city name when it is only the fallback label. Fewer can mean less backtracking, but labels may be broad and the count does not measure road distance or conditions.
 - **Estimate against budget:** Estimated trip cost divided by requested budget, shown with the budget check. These are table-based estimates, not live prices; a ratio under one does not guarantee actual spending.
 - **Seconds and real calls:** Elapsed planning time and counted provider calls. Local hardware and file access affect time; rules mode should make zero model calls.
 
-The comparison table reports aggregate values. “Clearly better” is only marked when the difference exceeds its threshold. The comparison does not choose a winner by estimate/budget ratio because a smaller estimate does not necessarily mean a better trip. The two planners are not traveler-rated; use the blind review sheet scripts for a separate preference check.
+The comparison table reports aggregate values for the trips drafted by both planners and prints that shared count. “Clearly better” is only marked when the difference exceeds its threshold. Distinct areas exclude the city-name fallback, and interest coverage uses the same word list the rules planner ranks with, so that metric is biased toward rules. The comparison does not choose a winner by estimate/budget ratio because a smaller estimate does not necessarily mean a better trip. The two planners are not traveler-rated; use the blind review sheet scripts for a separate preference check.
 
 ## Running other modes
 
@@ -125,7 +125,7 @@ Live runs share a free-tier allowance, so the command accepts a few controls tha
 
 Every row records the provider-reported prompt and completion tokens for that trip (when the provider returns a usage object). The summary reports the total tokens used and the mean per drafted trip. In `--live` mode it also prints a planning estimate, `about X tokens per trip; Y trips fit in the daily token budget`, where `Y` is `DAILY_TOKEN_BUDGET` (a positive integer setting, default `200000`) divided by the mean. The estimate uses only what a run has actually measured; with few drafted trips it is rough, and a cached response reports no fresh tokens.
 
-When both a retrieval run and a `--no-retrieval` run exist for the same planner, the command adds a paired table over the trips they share, showing each trip's checks, unsupported-stop rate and tokens with and without retrieval.
+When both a retrieval run and a `--no-retrieval` run exist for the same planner, the command adds a paired table over only the trips that drafted in both runs, showing each trip's checks, unsupported-stop rate and tokens with and without retrieval.
 
 The 18-trip dataset is small. A per-trip average from a handful of trips is easily skewed by one expensive plan, the paired table only covers ids present in both files, and a cached response reports no fresh tokens. Treat the numbers as a rough planning aid, not a measurement of model quality.
 
