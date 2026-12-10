@@ -87,12 +87,24 @@ def _status(row: dict[str, Any]) -> str:
     return "planned" if row.get("all_checks_passed") else "checks_failed"
 
 
+def _distinct_areas_per_day(days: list[dict[str, Any]], destination: Any) -> list[int]:
+    city = str(destination or "").casefold()
+    return [
+        len({
+            area for stop in day.get("stops", [])
+            if (area := str(stop.get("area") or "").casefold()) and area != city
+        })
+        for day in days
+    ]
+
+
+def _drafted(row: dict[str, Any]) -> bool:
+    return row.get("plan") is not None or _status(row) in {"planned", "checks_failed"}
+
+
 def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
     count = len(results)
-    drafted = [
-        row for row in results
-        if _status(row) not in {"no_draft", "infeasible_budget"}
-    ]
+    drafted = [row for row in results if _drafted(row)]
     drafted_count = len(drafted)
     infeasible_budget = sum(_status(row) == "infeasible_budget" for row in results)
     no_draft = count - drafted_count - infeasible_budget
@@ -221,10 +233,7 @@ def _record(
     request = state.get("request") or _resolve_trip(spec)
     costs = (state.get("live_data") or {}).get("costs") or {}
     breakdown = trip_cost_breakdown(draft, request, costs)
-    distinct_areas_per_day = [
-        len({str(stop.get("area") or "").casefold() for stop in day.get("stops", []) if stop.get("area")})
-        for day in days
-    ]
+    distinct_areas_per_day = _distinct_areas_per_day(days, request.get("destination"))
     budget = request.get("budget")
     estimate = breakdown["estimate_inr"]
     infeasible = state.get("budget_infeasible") or {}
@@ -489,8 +498,30 @@ def _comparison_winner(rules_value: float, llm_value: float, direction: str, thr
 
 
 def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str, Any]]) -> None:
-    rules = summarize(rules_rows)
-    llm = summarize(llm_rows)
+    rules_ids = {row.get("id") for row in rules_rows if _drafted(row)}
+    llm_ids = {row.get("id") for row in llm_rows if _drafted(row)}
+    shared_ids = rules_ids & llm_ids
+    print("\nPlanner comparison")
+    if not shared_ids:
+        print("No trips were drafted by both planners; comparison skipped.")
+        return
+    rules_shared = [row for row in rules_rows if row.get("id") in shared_ids]
+    llm_shared = [row for row in llm_rows if row.get("id") in shared_ids]
+
+    def normalized(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            dict(
+                row,
+                distinct_areas_per_day=_distinct_areas_per_day(
+                    (row.get("plan") or {}).get("days") or [],
+                    row.get("destination") or (row.get("request") or {}).get("destination"),
+                ),
+            )
+            for row in rows
+        ]
+
+    rules = summarize(normalized(rules_shared))
+    llm = summarize(normalized(llm_shared))
     metrics = [
         ("Checks passed", "checks_passed_rate", "higher", 0.05, "percent"),
         ("Trips passing every check", "all_checks_passed_rate", "higher", 0.05, "percent"),
@@ -503,7 +534,7 @@ def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str,
         ("Seconds per trip", "mean_seconds", "lower", 0.25, "number"),
         ("Real calls per trip", "mean_real_model_calls", "lower", 0.25, "number"),
     ]
-    print("\nPlanner comparison")
+    print(f"Shared drafted trips: {len(shared_ids)}")
     print("| Metric | rules | llm | Clearly better |")
     print("|---|---:|---:|---|")
     for label, key, direction, threshold, style in metrics:
@@ -514,6 +545,8 @@ def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str,
         print(f"| {label} | {render(rules_value)} | {render(llm_value)} | {winner} |")
     print("| Mean estimate / budget ratio | "
           f"{rules['mean_estimate_budget_ratio']:.2f} | {llm['mean_estimate_budget_ratio']:.2f} | unclear |")
+    print("Distinct areas exclude stops whose area is only the destination city name.")
+    print("Interest coverage uses the same word list the rules planner ranks with, so it is biased toward rules.")
 
 
 def _print_paired_comparison(
@@ -521,11 +554,15 @@ def _print_paired_comparison(
 ) -> None:
     """Compare retrieval and no-retrieval runs on the trips they share."""
     without_by_id = {row["id"]: row for row in no_retrieval_rows}
-    pairs = [(row, without_by_id[row["id"]]) for row in retrieval_rows if row["id"] in without_by_id]
+    pairs = [
+        (row, without_by_id[row["id"]])
+        for row in retrieval_rows
+        if row["id"] in without_by_id and _drafted(row) and _drafted(without_by_id[row["id"]])
+    ]
     if not pairs:
         return
-    print("\nPaired retrieval comparison (shared trips only)")
-    print(f"Shared trips: {len(pairs)}")
+    print("\nPaired retrieval comparison (shared drafted trips only)")
+    print(f"Shared drafted trips: {len(pairs)}")
     print("| Trip | Checks with retrieval | Checks without | Unsupported with | Unsupported without | Tokens with | Tokens without |")
     print("|---|---:|---:|---:|---:|---:|---:|")
     for with_row, without_row in pairs:

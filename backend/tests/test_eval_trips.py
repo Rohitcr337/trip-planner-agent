@@ -195,6 +195,64 @@ def test_rules_and_llm_planners_share_the_graph_with_only_rules_getting_fake_mod
     assert states[0]["request"] == states[1]["request"]
 
 
+def test_planner_comparison_uses_only_shared_drafted_trips(capsys):
+    def row(trip_id, drafted=True, area="Amer"):
+        plan = {"days": [{"day": 1, "stops": [{"name": "Stop", "area": area}]}]} if drafted else None
+        return {
+            "id": trip_id, "plan": plan, "status": "planned" if drafted else "no_draft",
+            "all_checks_passed": drafted, "revisions": 0, "unverified_stops": 0,
+            "stops_per_day": [1] if drafted else [], "seconds": 1.0,
+            "estimate_budget_ratio": 0.5, "checks": {"budget": True},
+            "checks_passed_rate": 1.0, "interest_coverage": 0.0,
+            "distinct_areas_per_day": [1], "real_model_calls": 0,
+            "destination": "Jaipur",
+        }
+
+    eval_trips._print_comparison(
+        [row("shared"), row("rules-only")],
+        [row("shared"), row("llm-only")],
+    )
+    out = capsys.readouterr().out
+    assert "Shared drafted trips: 1" in out
+    assert "biased toward rules" in out
+    assert "destination city name" in out
+
+
+def test_paired_comparison_lists_only_trips_drafted_in_both_runs(capsys):
+    def row(trip_id, drafted=True):
+        return {
+            "id": trip_id, "plan": {"days": []} if drafted else None,
+            "status": "planned" if drafted else "no_draft",
+            "checks_passed": 1, "checks_total": 1, "unsupported_stop_rate": 0.0,
+            "total_tokens": 10,
+        }
+
+    eval_trips._print_paired_comparison(
+        [row("shared"), row("retrieval-only")],
+        [row("shared"), row("no-retrieval-only", drafted=False)],
+    )
+    out = capsys.readouterr().out
+    assert "Shared drafted trips: 1" in out
+    assert "| shared |" in out
+    assert "retrieval-only" not in out
+
+
+def test_distinct_areas_exclude_city_name_fallback():
+    days = [{"day": 1, "stops": [
+        {"area": "Jaipur"}, {"area": "Amer"}, {"area": "jaipur"}, {"area": ""},
+    ]}]
+    assert eval_trips._distinct_areas_per_day(days, "Jaipur") == [1]
+
+
+def test_stop_areas_exclude_city_name_fallback_in_records():
+    state = _state(stops=[
+        {"name": "City fallback", "area": "Jaipur", "est_cost_inr": 1, "unverified": False},
+        {"name": "Real area", "area": "Amer", "est_cost_inr": 1, "unverified": False},
+    ])
+    row = eval_trips._record({"id": "areas", **state["request"]}, state, 1.0, 0)
+    assert row["distinct_areas_per_day"] == [1, 0]
+
+
 def test_llm_eval_path_uses_candidate_mode_and_records_candidate_ids():
     passage = {"text": "Amber Fort is a historic fort.", "section": "See",
                "source_name": "Guide", "source_url": "https://example.test/guide"}
@@ -496,19 +554,20 @@ def test_main_honours_trip_selection_and_reports_tokens(monkeypatch, tmp_path, c
 
 
 def test_paired_comparison_lists_only_shared_trips(capsys):
+    drafted = {"plan": {"days": []}, "status": "planned"}
     with_retrieval = [
-        {"id": "a", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 100},
-        {"id": "b", "checks_passed": 5, "checks_total": 6, "unsupported_stop_rate": 0.5, "total_tokens": 200},
-        {"id": "only-retrieval", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 50},
+        {"id": "a", **drafted, "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 100},
+        {"id": "b", **drafted, "checks_passed": 5, "checks_total": 6, "unsupported_stop_rate": 0.5, "total_tokens": 200},
+        {"id": "only-retrieval", **drafted, "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 50},
     ]
     without_retrieval = [
-        {"id": "a", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.2, "total_tokens": 120},
-        {"id": "b", "checks_passed": 4, "checks_total": 6, "unsupported_stop_rate": 0.7, "total_tokens": 210},
-        {"id": "only-no-retrieval", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 80},
+        {"id": "a", **drafted, "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.2, "total_tokens": 120},
+        {"id": "b", **drafted, "checks_passed": 4, "checks_total": 6, "unsupported_stop_rate": 0.7, "total_tokens": 210},
+        {"id": "only-no-retrieval", **drafted, "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 80},
     ]
     eval_trips._print_paired_comparison(with_retrieval, without_retrieval)
     output = capsys.readouterr().out
-    assert "Shared trips: 2" in output
+    assert "Shared drafted trips: 2" in output
     assert "| a |" in output and "| b |" in output
     assert "only-retrieval" not in output
     assert "only-no-retrieval" not in output
