@@ -51,9 +51,19 @@ DEFAULT_TOTAL_BUDGET_SECONDS = 120.0
 MIN_TOTAL_BUDGET_SECONDS = 10.0
 MAX_TOTAL_BUDGET_SECONDS = 600.0
 DEFAULT_PROVIDER_COOLDOWN_SECONDS = 300.0
+DEFAULT_MAX_RATE_LIMIT_WAIT_SECONDS = 30.0
+MIN_MAX_RATE_LIMIT_WAIT_SECONDS = 0.0
+MAX_MAX_RATE_LIMIT_WAIT_SECONDS = 120.0
+DEFAULT_SECONDARY_MIN_INTERVAL_SECONDS = 0.0
+MIN_SECONDARY_MIN_INTERVAL_SECONDS = 0.0
+MAX_SECONDARY_MIN_INTERVAL_SECONDS = 300.0
 _PROVIDER_FAILURE_STREAKS: dict[str, int] = {}
 _PROVIDER_COOLDOWNS: dict[str, float] = {}
 _PROVIDER_STATE_LOCK = threading.Lock()
+_SECONDARY_LAST_CALL_TIME: float | None = None
+_TOKEN_USAGE: ContextVar[dict[str, int] | None] = ContextVar("token_usage", default=None)
+_TOKEN_TOTAL: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0}
+_TOKEN_TOTAL_LOCK = threading.Lock()
 _LAST_CALL_DIAGNOSTICS: ContextVar[list[dict[str, Any]]] = ContextVar(
     "last_call_diagnostics", default=[]
 )
@@ -63,6 +73,66 @@ _PENDING_CACHE_ENTRY: ContextVar[dict[str, Any] | None] = ContextVar(
 )
 _LAST_CACHE_HIT_PATH: ContextVar[str | None] = ContextVar("last_cache_hit_path", default=None)
 _LAST_MODEL_INFO: ContextVar[dict[str, str] | None] = ContextVar("last_model_info", default=None)
+
+
+def last_token_usage() -> dict[str, int] | None:
+    """Return the token usage from the last model call, if available."""
+    usage = _TOKEN_USAGE.get()
+    return dict(usage) if usage else None
+
+
+def reset_token_usage() -> None:
+    """Clear the running provider-reported token totals before a new measurement."""
+    _TOKEN_USAGE.set(None)
+    with _TOKEN_TOTAL_LOCK:
+        _TOKEN_TOTAL["prompt_tokens"] = 0
+        _TOKEN_TOTAL["completion_tokens"] = 0
+
+
+def total_token_usage() -> dict[str, int]:
+    """Return provider-reported tokens summed across calls since the last reset."""
+    with _TOKEN_TOTAL_LOCK:
+        return dict(_TOKEN_TOTAL)
+
+
+def _usage_int(value: Any) -> int:
+    """Keep only genuine integers; test doubles and missing fields become zero."""
+    return value if type(value) is int else 0
+
+
+def _gemini_usage(response: Any) -> dict[str, int] | None:
+    metadata = getattr(response, "usage_metadata", None)
+    if not metadata:
+        return None
+    return {
+        "prompt_tokens": _usage_int(getattr(metadata, "prompt_token_count", None)),
+        "completion_tokens": _usage_int(getattr(metadata, "candidates_token_count", None)),
+    }
+
+
+def _openai_usage(data: dict[str, Any]) -> dict[str, int] | None:
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    return {
+        "prompt_tokens": _usage_int(usage.get("prompt_tokens")),
+        "completion_tokens": _usage_int(usage.get("completion_tokens")),
+    }
+
+
+def _record_token_usage(usage: dict[str, int] | None) -> None:
+    """Store the last call's usage and add it to the running total."""
+    if not usage:
+        _TOKEN_USAGE.set(None)
+        return
+    normalized = {
+        "prompt_tokens": usage.get("prompt_tokens", 0),
+        "completion_tokens": usage.get("completion_tokens", 0),
+    }
+    _TOKEN_USAGE.set(normalized)
+    with _TOKEN_TOTAL_LOCK:
+        _TOKEN_TOTAL["prompt_tokens"] += normalized["prompt_tokens"]
+        _TOKEN_TOTAL["completion_tokens"] += normalized["completion_tokens"]
 
 
 def last_call_diagnostics() -> list[dict[str, Any]]:
@@ -124,13 +194,23 @@ def format_call_diagnostics(attempts: list[dict[str, Any]] | None = None) -> str
 
 
 def _record_attempt(
-    attempts: list[dict[str, Any]], provider: str, outcome: str, started: float
+    attempts: list[dict[str, Any]],
+    provider: str,
+    outcome: str,
+    started: float,
+    usage: dict[str, int] | None = None,
 ) -> None:
-    attempts.append({
+    entry: dict[str, Any] = {
         "provider": provider,
         "outcome": outcome,
         "seconds": max(0.0, time.perf_counter() - started),
-    })
+    }
+    if usage:
+        entry["usage"] = {
+            "prompt_tokens": usage.get("prompt_tokens", 0),
+            "completion_tokens": usage.get("completion_tokens", 0),
+        }
+    attempts.append(entry)
     _LAST_CALL_DIAGNOSTICS.set(attempts)
 
 
@@ -220,6 +300,64 @@ def _provider_cooldown_seconds() -> float:
     if value < 0:
         raise ValueError("PROVIDER_COOLDOWN_SECONDS must be zero or a positive number.")
     return value
+
+
+def _max_rate_limit_wait_seconds() -> float:
+    """Return the maximum time to wait for a 429 rate limit response."""
+    raw = _clean_env_value(os.getenv("MAX_RATE_LIMIT_WAIT_SECONDS"))
+    if not raw:
+        return DEFAULT_MAX_RATE_LIMIT_WAIT_SECONDS
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError("MAX_RATE_LIMIT_WAIT_SECONDS must be between 0 and 120 seconds.") from exc
+    if not MIN_MAX_RATE_LIMIT_WAIT_SECONDS <= value <= MAX_MAX_RATE_LIMIT_WAIT_SECONDS:
+        raise ValueError("MAX_RATE_LIMIT_WAIT_SECONDS must be between 0 and 120 seconds.")
+    return value
+
+
+def _secondary_min_interval_seconds() -> float:
+    """Return the minimum gap between secondary provider calls."""
+    raw = _clean_env_value(os.getenv("SECONDARY_LLM_MIN_INTERVAL_SECONDS"))
+    if not raw:
+        return DEFAULT_SECONDARY_MIN_INTERVAL_SECONDS
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError("SECONDARY_LLM_MIN_INTERVAL_SECONDS must be between 0 and 300 seconds.") from exc
+    if not MIN_SECONDARY_MIN_INTERVAL_SECONDS <= value <= MAX_SECONDARY_MIN_INTERVAL_SECONDS:
+        raise ValueError("SECONDARY_LLM_MIN_INTERVAL_SECONDS must be between 0 and 300 seconds.")
+    return value
+
+
+def _enforce_secondary_interval() -> float:
+    """Sleep so consecutive secondary calls stay at least the configured gap apart."""
+    global _SECONDARY_LAST_CALL_TIME
+    interval = _secondary_min_interval_seconds()
+    now = time.monotonic()
+    with _PROVIDER_STATE_LOCK:
+        last = _SECONDARY_LAST_CALL_TIME
+        wait = interval - (now - last) if last is not None and interval > 0 else 0.0
+    if wait > 0:
+        time.sleep(wait)
+    with _PROVIDER_STATE_LOCK:
+        _SECONDARY_LAST_CALL_TIME = time.monotonic()
+    return max(0.0, wait)
+
+
+def _rate_limit_wait_seconds(
+    exc: Exception, *, max_wait: float, retries_used: int, deadline: float
+) -> float | None:
+    """Seconds to wait before one retry on a short rate limit, or None to fail."""
+    if retries_used >= 1 or max_wait <= 0:
+        return None
+    delay = _parse_retry_delay_seconds(_extract_retry_delay(exc))
+    if delay is None or delay > max_wait:
+        return None
+    wait = delay + 1.0
+    if time.monotonic() + wait > deadline:
+        return None
+    return wait
 
 
 def _cooldown_remaining(provider: str) -> float:
@@ -326,6 +464,20 @@ def _extract_retry_delay(exc: Exception) -> str | None:
     return None
 
 
+def _parse_retry_delay_seconds(delay_str: str | None) -> float | None:
+    """Parse a retry delay string into seconds. Returns None if unparseable."""
+    if not delay_str:
+        return None
+    delay_str = delay_str.strip()
+    # Handle formats like "19s", "19.5s", "19", "19.5"
+    if delay_str.endswith("s"):
+        delay_str = delay_str[:-1]
+    try:
+        return float(delay_str)
+    except ValueError:
+        return None
+
+
 def _is_client_error(exc: Exception) -> bool:
     if isinstance(exc, errors.ClientError):
         return True
@@ -365,6 +517,7 @@ def _call_api(
     """
     Make one attempt to call the Gemini API via google-genai (HTTP).
     Uses an HTTP client (no gRPC) with a bounded configurable timeout.
+    Records provider-reported token usage when the response carries it.
     Raises Exception on failure.
     """
     client = genai.Client(
@@ -376,6 +529,7 @@ def _call_api(
     if options:
         call_kwargs["config"] = types.GenerateContentConfig(**options)
     response = client.models.generate_content(**call_kwargs)
+    _record_token_usage(_gemini_usage(response))
     return response.text
 
 
@@ -401,6 +555,12 @@ def _call_secondary(
     json_mode: bool = False,
     tuning: dict[str, Any] | None = None,
 ) -> str:
+    """Make one attempt to call a secondary OpenAI-compatible API.
+    Waits out the configured minimum interval between secondary calls and
+    records provider-reported token usage when the response carries it.
+    Raises Exception on failure.
+    """
+    _enforce_secondary_interval()
     payload: dict[str, Any] = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -419,9 +579,11 @@ def _call_secondary(
         timeout=timeout_seconds,
     )
     response.raise_for_status()
-    content = response.json()["choices"][0]["message"]["content"]
+    data = response.json()
+    content = data["choices"][0]["message"]["content"]
     if not isinstance(content, str) or not content:
         raise ValueError("Secondary provider returned no text")
+    _record_token_usage(_openai_usage(data))
     return content
 
 
@@ -585,6 +747,7 @@ def ask(
     _PENDING_CACHE_ENTRY.set(None)
     _LAST_CACHE_HIT_PATH.set(None)
     _LAST_MODEL_INFO.set(None)
+    _TOKEN_USAGE.set(None)
     cache_enabled = cache_enabled and os.getenv("LLM_CACHE_DISABLED") != "1"
     api_key = _clean_env_value(os.getenv("LLM_API_KEY"))
     secondary = _secondary_config()
@@ -601,6 +764,7 @@ def ask(
         MIN_TOTAL_BUDGET_SECONDS, MAX_TOTAL_BUDGET_SECONDS,
     )
     cooldown_seconds = _provider_cooldown_seconds()
+    max_rate_limit_wait_seconds = _max_rate_limit_wait_seconds()
     models = {
         "primary": chosen_model,
         "secondary": secondary[2] if secondary else "",
@@ -662,6 +826,7 @@ def ask(
         tuning = _secondary_tuning() if provider == "secondary" else None
         timeout_retries = 0
         server_retries = 0
+        rate_limit_retries = 0
         json_mode_retry = False
         current_json_mode = json_mode
         provider_attempts = 0
@@ -693,7 +858,7 @@ def ask(
                     last_error = RuntimeError("empty response")
                     last_provider = provider
                     break
-                _record_attempt(attempts, label, "success", started)
+                _record_attempt(attempts, label, "success", started, usage=last_token_usage())
                 _LAST_MODEL_TEXT.set(text)
                 _LAST_MODEL_INFO.set({
                     "name": "gemini" if provider == "primary" else "secondary",
@@ -738,6 +903,16 @@ def ask(
                     )
                     break
                 if provider == "secondary" and status == 429:
+                    wait = _rate_limit_wait_seconds(
+                        exc,
+                        max_wait=max_rate_limit_wait_seconds,
+                        retries_used=rate_limit_retries,
+                        deadline=deadline,
+                    )
+                    if wait is not None:
+                        rate_limit_retries += 1
+                        time.sleep(wait)
+                        continue
                     delay = _extract_retry_delay(exc)
                     suffix = f" Retry delay: {delay}." if delay else ""
                     last_error = ModelUnavailableError(
@@ -746,6 +921,16 @@ def ask(
                     )
                     break
                 if provider == "primary" and status == 429:
+                    wait = _rate_limit_wait_seconds(
+                        exc,
+                        max_wait=max_rate_limit_wait_seconds,
+                        retries_used=rate_limit_retries,
+                        deadline=deadline,
+                    )
+                    if wait is not None:
+                        rate_limit_retries += 1
+                        time.sleep(wait)
+                        continue
                     delay = _extract_retry_delay(exc)
                     suffix = f" Retry delay: {delay}." if delay else " Retry delay not specified."
                     last_error = ModelUnavailableError(

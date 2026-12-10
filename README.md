@@ -102,6 +102,8 @@ Optional secondary tuning uses `SECONDARY_LLM_REASONING_EFFORT` (`low`, `medium`
 
 `LLM_PROVIDER_ORDER` selects `primary,secondary` (default), `secondary,primary`, `primary` alone, or `secondary` alone. `LLM_TOTAL_BUDGET_SECONDS` sets the overall attempt-start budget (10–600 seconds, default 120); once spent, no new provider attempt begins. When another selected provider is available, two consecutive timeouts or 5xx failures put that provider in an in-memory cooldown for `PROVIDER_COOLDOWN_SECONDS` (default 300); set it to `0` to disable cooldowns. A successful call clears that provider's failure streak and cooldown.
 
+On an HTTP 429 the retry delay is read from the `Retry-After` header or the response text. `MAX_RATE_LIMIT_WAIT_SECONDS` (0–120 seconds, default 30; `0` disables waiting) is the longest delay `ask()` will wait out: when the reported delay is within it, `ask()` waits that long plus one second and retries the same provider once, provided the overall budget allows. A 429 never counts toward the provider cooldown (only timeouts and 5xx do). `SECONDARY_LLM_MIN_INTERVAL_SECONDS` (0–300 seconds, default 0) sets the minimum in-memory gap between secondary calls. Each call records provider-reported prompt and completion token counts (when the response carries them) in the call diagnostics; prompts and keys are never recorded.
+
 ### Frontend
 
 In a second terminal:

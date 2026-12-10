@@ -431,10 +431,11 @@ class TestNonRetryableClientErrors:
         mock_sleep.assert_not_called()
 
     def test_429_raises_immediately_with_retry_delay_from_details(self, tmp_path, monkeypatch):
-        """429 Resource Exhausted must not retry and must include the retry delay in the message."""
+        """429 Resource Exhausted must include the retry delay and, with waiting off, not retry."""
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setenv("MAX_RATE_LIMIT_WAIT_SECONDS", "0")
         monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
 
         resp_json = {
@@ -469,10 +470,11 @@ class TestNonRetryableClientErrors:
         mock_sleep.assert_not_called()
 
     def test_429_raises_immediately_with_retry_delay_from_header(self, tmp_path, monkeypatch):
-        """429 with Retry-After header must include the delay in the message."""
+        """429 with Retry-After must include the delay and, with waiting off, not retry."""
         import backend.app.llm as llm_mod
 
         monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.setenv("MAX_RATE_LIMIT_WAIT_SECONDS", "0")
         monkeypatch.setattr(llm_mod, "_CACHE_DIR", str(tmp_path))
 
         resp = httpx.Response(

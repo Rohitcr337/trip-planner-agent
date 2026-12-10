@@ -13,6 +13,8 @@ from backend.app.graph.nodes import _extract_json
 def clear_provider_cooldowns():
     llm._PROVIDER_FAILURE_STREAKS.clear()
     llm._PROVIDER_COOLDOWNS.clear()
+    llm._SECONDARY_LAST_CALL_TIME = None
+    llm.reset_token_usage()
 
 
 @pytest.mark.parametrize("value", ["5", "60", "180"])
@@ -224,3 +226,168 @@ def test_json_extraction_accepts_fences_and_leading_text_and_reports_truncation(
     assert _extract_json('```json\n{"ok": true}\n```') == {"ok": True}
     with pytest.raises(ValueError, match="truncated"):
         _extract_json('{"ok":')
+
+
+# ── Rate-limit waiting and token usage (Step 2) ──────────────────────────────
+
+def _gemini_rate_limit(delay: str):
+    return errors.ClientError(
+        429,
+        {
+            "error": {
+                "code": 429,
+                "message": "quota",
+                "status": "RESOURCE_EXHAUSTED",
+                "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay}],
+            }
+        },
+    )
+
+
+class _Clock:
+    def __init__(self, now: float = 1000.0):
+        self.now = now
+
+    def monotonic(self):
+        return self.now
+
+
+@pytest.mark.parametrize(("name", "values"), [
+    ("MAX_RATE_LIMIT_WAIT_SECONDS", ["0", "30", "120"]),
+    ("SECONDARY_LLM_MIN_INTERVAL_SECONDS", ["0", "30", "300"]),
+])
+def test_new_rate_limit_settings_read_at_call_time_and_accept_bounds(monkeypatch, name, values):
+    for value in values:
+        monkeypatch.setenv(name, value)
+        reader = {
+            "MAX_RATE_LIMIT_WAIT_SECONDS": llm._max_rate_limit_wait_seconds,
+            "SECONDARY_LLM_MIN_INTERVAL_SECONDS": llm._secondary_min_interval_seconds,
+        }[name]
+        assert reader() == float(value)
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("MAX_RATE_LIMIT_WAIT_SECONDS", "121"),
+    ("MAX_RATE_LIMIT_WAIT_SECONDS", "-1"),
+    ("SECONDARY_LLM_MIN_INTERVAL_SECONDS", "301"),
+    ("SECONDARY_LLM_MIN_INTERVAL_SECONDS", "-5"),
+])
+def test_new_rate_limit_settings_reject_values_outside_bounds(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError):
+        if name == "MAX_RATE_LIMIT_WAIT_SECONDS":
+            llm._max_rate_limit_wait_seconds()
+        else:
+            llm._secondary_min_interval_seconds()
+
+
+def test_short_rate_limit_waits_then_succeeds(monkeypatch, tmp_path):
+    clock = _Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary")
+    monkeypatch.setenv("MAX_RATE_LIMIT_WAIT_SECONDS", "30")
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    with patch("backend.app.llm._call_api", side_effect=[_gemini_rate_limit("12s"), "recovered"]) as call, \
+         patch("backend.app.llm.time.sleep") as sleeper:
+        assert llm.ask("wait out a short limit") == "recovered"
+    assert call.call_count == 2
+    sleeper.assert_called_once_with(13.0)
+
+
+def test_rate_limit_longer_than_max_wait_fails(monkeypatch, tmp_path):
+    clock = _Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary")
+    monkeypatch.setenv("MAX_RATE_LIMIT_WAIT_SECONDS", "30")
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    with patch("backend.app.llm._call_api", side_effect=_gemini_rate_limit("45s")) as call, \
+         patch("backend.app.llm.time.sleep") as sleeper:
+        with pytest.raises(llm.ModelUnavailableError, match="429"):
+            llm.ask("too long to wait")
+    assert call.call_count == 1
+    sleeper.assert_not_called()
+
+
+def test_zero_max_wait_disables_waiting(monkeypatch, tmp_path):
+    clock = _Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary")
+    monkeypatch.setenv("MAX_RATE_LIMIT_WAIT_SECONDS", "0")
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    with patch("backend.app.llm._call_api", side_effect=_gemini_rate_limit("5s")) as call, \
+         patch("backend.app.llm.time.sleep") as sleeper:
+        with pytest.raises(llm.ModelUnavailableError, match="429"):
+            llm.ask("waiting disabled")
+    assert call.call_count == 1
+    sleeper.assert_not_called()
+
+
+def test_rate_limit_does_not_trigger_provider_cooldown(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary,secondary")
+    monkeypatch.setenv("MAX_RATE_LIMIT_WAIT_SECONDS", "0")
+    monkeypatch.setenv("PROVIDER_COOLDOWN_SECONDS", "300")
+    _enable_secondary(monkeypatch)
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": {"content": "backup"}}]}
+    with patch("backend.app.llm._call_api", side_effect=_gemini_rate_limit("5s")) as primary, \
+         patch("backend.app.llm.httpx.post", return_value=response), \
+         patch("backend.app.llm.time.sleep"):
+        assert llm.ask("429 falls over without cooling") == "backup"
+    assert primary.call_count == 1
+    assert "primary" not in llm._PROVIDER_COOLDOWNS
+    assert llm._PROVIDER_FAILURE_STREAKS.get("primary", 0) == 0
+
+
+def test_secondary_minimum_interval_is_enforced_in_memory(monkeypatch):
+    clock = _Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setenv("SECONDARY_LLM_MIN_INTERVAL_SECONDS", "10")
+    monkeypatch.setattr(llm, "_SECONDARY_LAST_CALL_TIME", None)
+    with patch("backend.app.llm.time.sleep") as sleeper:
+        assert llm._enforce_secondary_interval() == 0.0
+        sleeper.assert_not_called()
+        assert llm._enforce_secondary_interval() == 10.0
+    sleeper.assert_called_once_with(10.0)
+
+
+def test_primary_token_usage_is_recorded(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_API_KEY", "mock-primary")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary")
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    metadata = MagicMock()
+    metadata.prompt_token_count = 12
+    metadata.candidates_token_count = 34
+    response = MagicMock(text="hello", usage_metadata=metadata)
+    client = MagicMock()
+    client.models.generate_content.return_value = response
+    with patch("backend.app.llm.genai.Client", return_value=client), \
+         patch("backend.app.llm.record_model_call"):
+        assert llm.ask("usage") == "hello"
+    assert llm.last_token_usage() == {"prompt_tokens": 12, "completion_tokens": 34}
+    assert llm.total_token_usage() == {"prompt_tokens": 12, "completion_tokens": 34}
+    assert llm.last_call_diagnostics()[-1]["usage"] == {
+        "prompt_tokens": 12,
+        "completion_tokens": 34,
+    }
+
+
+def test_secondary_token_usage_is_recorded(monkeypatch, tmp_path):
+    _enable_secondary(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "secondary")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setattr(llm, "_CACHE_DIR", str(tmp_path))
+    response = MagicMock()
+    response.json.return_value = {
+        "choices": [{"message": {"content": "backup"}}],
+        "usage": {"prompt_tokens": 7, "completion_tokens": 9},
+    }
+    with patch("backend.app.llm.record_model_call"), \
+         patch("backend.app.llm.httpx.post", return_value=response):
+        assert llm.ask("usage") == "backup"
+    assert llm.last_token_usage() == {"prompt_tokens": 7, "completion_tokens": 9}
+    assert llm.total_token_usage() == {"prompt_tokens": 7, "completion_tokens": 9}
