@@ -510,6 +510,70 @@ def locate_node(state: TripState) -> TripState:
     return result
 
 
+def _optional_text(value: Any, path: str, notes: list[str]) -> str:
+    """Return a usable optional string, or drop unusable values with a note."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    notes.append(f"Dropped unusable optional field {path}.")
+    return ""
+
+
+def _optional_assumptions(value: Any, notes: list[str]) -> list[str]:
+    """Coerce the optional assumptions list into strings, dropping the rest."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        text = value.strip()
+        return [text] if text else []
+    if isinstance(value, list):
+        assumptions: list[str] = []
+        for index, item in enumerate(value):
+            if isinstance(item, str):
+                text = item.strip()
+            elif isinstance(item, bool):
+                text = "true" if item else "false"
+            elif isinstance(item, (int, float)):
+                text = str(item)
+            else:
+                notes.append(f"Dropped unusable optional field assumptions[{index}].")
+                continue
+            if text:
+                assumptions.append(text)
+        return assumptions
+    notes.append("Dropped unusable optional field assumptions.")
+    return []
+
+
+def _optional_id_list(value: Any, path: str, notes: list[str]) -> list[int]:
+    """Keep numeric passage ids from an optional list, dropping the rest."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        notes.append(f"Dropped unusable optional field {path}.")
+        return []
+    ids: list[int] = []
+    usable = True
+    for item in value:
+        if isinstance(item, bool):
+            usable = False
+            continue
+        if isinstance(item, int):
+            ids.append(item)
+        elif isinstance(item, float) and item.is_integer():
+            ids.append(int(item))
+        else:
+            usable = False
+    if not usable:
+        notes.append(f"Dropped unusable optional field {path}.")
+    return sorted(set(ids))
+
+
 def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[str]]:
     """Validate the compact model reply and fill system-owned itinerary fields."""
     request = state.get("request") or {}
@@ -523,12 +587,6 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
         payload["days"] = payload["itinerary"]
     if "days" not in payload:
         raise DraftResponseError("wrong_shape", "missing field: days")
-    if "assumptions" not in payload:
-        raise DraftResponseError("wrong_shape", "missing field: assumptions")
-    if not isinstance(payload["assumptions"], list) or any(
-        not isinstance(value, str) for value in payload["assumptions"]
-    ):
-        raise DraftResponseError("wrong_shape", "field assumptions must be a list of strings")
     if not isinstance(payload["days"], list):
         raise DraftResponseError("wrong_shape", "field days must be a list")
     requested_days = int(request.get("days", 0))
@@ -548,15 +606,15 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
     used_candidate_ids: set[int] = set()
     seen_candidate_excerpts: set[str] = set()
     candidate_issues: list[str] = []
+    optional_notes: list[str] = []
     completed_days = []
     for day_index, raw_day in enumerate(payload["days"], start=1):
         if not isinstance(raw_day, dict):
             raise DraftResponseError("wrong_shape", f"days[{day_index - 1}] must be an object")
-        missing_day_fields = [name for name in ("day", "stops") if name not in raw_day]
-        if missing_day_fields:
+        if "stops" not in raw_day:
             raise DraftResponseError(
                 "wrong_shape",
-                f"days[{day_index - 1}] missing fields: {', '.join(missing_day_fields)}",
+                f"days[{day_index - 1}] missing fields: stops",
             )
         if not isinstance(raw_day["stops"], list):
             raise DraftResponseError("wrong_shape", f"days[{day_index - 1}].stops must be a list")
@@ -583,9 +641,9 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                         f"{duplicate_reason} It was removed; choose a replacement candidate from the numbered list."
                     )
                     continue
-                notes = raw_stop.get("notes", "")
-                if not isinstance(notes, str) or not notes.strip():
-                    raise DraftResponseError("wrong_shape", f"{path}.notes must be a non-empty string")
+                notes = _optional_text(
+                    raw_stop.get("notes"), f"{path}.notes", optional_notes
+                )
                 outdoor = raw_stop.get("outdoor")
                 if outdoor is not None and type(outdoor) is not bool:
                     outdoor = None
@@ -613,25 +671,25 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                     "lon": None,
                 })
                 continue
-            required = ("name", "area", "kind", "outdoor", "passage_ids", "notes")
-            missing = [name for name in required if name not in raw_stop]
-            if missing:
-                raise DraftResponseError(
-                    "wrong_shape", f"{path} missing fields: {', '.join(missing)}"
-                )
-            name = raw_stop["name"]
+            name = raw_stop.get("name")
             if not isinstance(name, str) or not name.strip():
-                raise DraftResponseError("wrong_shape", f"{path}.name must be a non-empty string")
-            passage_ids = raw_stop["passage_ids"]
-            if not isinstance(passage_ids, list) or any(
-                type(value) is not int for value in passage_ids
-            ):
-                raise DraftResponseError("wrong_shape", f"{path}.passage_ids must contain integers")
-            kind = raw_stop["kind"]
+                raise DraftResponseError("wrong_shape", f"{path} missing fields: name")
+            name = name.strip()
+            passage_ids = _optional_id_list(
+                raw_stop.get("passage_ids"), f"{path}.passage_ids", optional_notes
+            )
+            kind = raw_stop.get("kind")
             if kind is not None and kind not in ("sight", "activity", "food"):
-                raise DraftResponseError(
-                    "wrong_shape", f"{path}.kind must be sight, activity, food, or null"
-                )
+                optional_notes.append(f"Dropped unusable optional field {path}.kind.")
+                kind = None
+            notes = _optional_text(raw_stop.get("notes"), f"{path}.notes", optional_notes)
+            area = _optional_text(raw_stop.get("area"), f"{path}.area", optional_notes) or str(
+                request.get("destination") or ""
+            )
+            outdoor = raw_stop.get("outdoor")
+            if outdoor is not None and not isinstance(outdoor, bool):
+                optional_notes.append(f"Dropped unusable optional field {path}.outdoor.")
+                outdoor = None
             valid_ids = sorted({value for value in passage_ids if 1 <= value <= len(passages)})
             if state.get("fake_model") is None:
                 valid_ids = [
@@ -639,14 +697,14 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                     if support_check(name, str(passages[passage_id - 1].get("text", "")))
                 ]
                 if not valid_ids:
-                    candidates = [
+                    supporting = [
                         (index, passage)
                         for index, passage in enumerate(passages, start=1)
                         if support_check(name, str(passage.get("text", "")))
                     ]
-                    if candidates:
+                    if supporting:
                         best_id, _ = max(
-                            candidates,
+                            supporting,
                             key=lambda item: _support_score(name, str(item[1].get("text", ""))),
                         )
                         valid_ids = [best_id]
@@ -663,12 +721,16 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
             completed_stop = {
                 **raw_stop,
                 "candidate_id": offline_candidate_id,
+                "name": name,
+                "area": area,
+                "notes": notes,
+                "outdoor": outdoor,
                 "passage_ids": valid_ids,
                 "kind": resolved_kind,
                 "time_slot": TIME_SLOTS_BY_POSITION[
-                    min(stop_index, len(TIME_SLOTS_BY_POSITION) - 1)
+                    min(len(completed_stops), len(TIME_SLOTS_BY_POSITION) - 1)
                 ],
-                "duration_minutes": DURATION_MINUTES_BY_KIND[resolved_kind],
+                "duration_minutes": DURATION_MINUTES_BY_KIND.get(resolved_kind, 90),
                 "est_cost_inr": estimate_stop_cost(resolved_kind, costs),
                 "sources": [
                     Source(
@@ -690,19 +752,21 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
             }
             completed_stop["unverified"] = not completed_stop["sources"]
             completed_stops.append(completed_stop)
+        day_value = raw_day.get("day", day_index)
+        if isinstance(day_value, bool) or not isinstance(day_value, int) or day_value <= 0:
+            day_value = day_index
         completed_days.append({
-            "day": raw_day["day"],
+            "day": day_value,
             "date": (start_date + timedelta(days=day_index - 1)).isoformat() if start_date else None,
             "stops": completed_stops,
         })
 
+    assumptions = _optional_assumptions(payload.get("assumptions"), optional_notes)
+    assumptions.extend(optional_notes)
     if not passages:
-        assumptions = list(payload["assumptions"])
         assumption = "Little guide material was found for this request, so suggestions are unverified."
         if assumption not in assumptions:
             assumptions.append(assumption)
-    else:
-        assumptions = payload["assumptions"]
     completed_payload = {
         "city": request["destination"],
         "days": completed_days,

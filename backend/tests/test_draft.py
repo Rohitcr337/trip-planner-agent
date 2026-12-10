@@ -532,4 +532,53 @@ def test_truncated_and_wrong_shape_drafts_have_precise_diagnostics():
     with patch("backend.app.graph.nodes.ask", return_value=json.dumps(malformed_stop)):
         wrong_shape = draft_node(_state())
     assert "wrong_shape" in wrong_shape["draft_error"]
-    assert "missing fields: name, kind, outdoor, passage_ids, notes" in wrong_shape["draft_error"]
+    assert "missing fields: name" in wrong_shape["draft_error"]
+
+
+def test_optional_assumptions_are_coerced_and_unusable_items_dropped():
+    answer = {
+        "days": [{"day": 1, "stops": [{"name": "Amber Fort", "passage_ids": [1]}]}],
+        "assumptions": [123, {"bad": "shape"}, "  ", "Keep this", True],
+    }
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
+        draft = draft_node(_state())["draft"]
+    assert draft["assumptions"][:3] == ["123", "Keep this", "true"]
+    assert any("Dropped unusable optional field assumptions[1]" in item for item in draft["assumptions"])
+    assert draft["days"][0]["stops"][0]["kind"] == "sight"
+
+
+def test_assumptions_string_becomes_a_single_item_list():
+    answer = {
+        "days": [{"day": 1, "stops": [{"name": "Amber Fort", "passage_ids": [1]}]}],
+        "assumptions": "Costs are estimates.",
+    }
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
+        draft = draft_node(_state())["draft"]
+    assert draft["assumptions"][0] == "Costs are estimates."
+
+
+def test_optional_stop_fields_are_tolerated_with_diagnostics():
+    answer = {
+        "days": [{"day": 1, "stops": [{
+            "name": "Amber Fort", "passage_ids": [1], "notes": 42,
+            "area": {"bad": "shape"}, "outdoor": "yes",
+        }]}],
+    }
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
+        result = draft_node(_state())
+    stop = result["draft"]["days"][0]["stops"][0]
+    assert stop["notes"] == "42"
+    assert stop["area"] == "Jaipur"
+    assert stop["outdoor"] is None
+    assert stop["kind"] == "sight"
+    assert any("Dropped unusable optional field days[0].stops[0].area" in item for item in result["draft"]["assumptions"])
+    assert any("Dropped unusable optional field days[0].stops[0].outdoor" in item for item in result["draft"]["assumptions"])
+
+
+def test_missing_required_stop_name_still_fails_wrong_shape():
+    answer = {"days": [{"day": 1, "stops": [{"area": "Amer", "notes": "Note."}]}]}
+    with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
+        result = draft_node(_state())
+    assert result["draft"] is None
+    assert "wrong_shape" in result["draft_error"]
+    assert "missing fields: name" in result["draft_error"]
