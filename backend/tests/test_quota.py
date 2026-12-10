@@ -29,3 +29,13 @@ def test_global_daily_cap_is_read_at_call_time(monkeypatch):
     monkeypatch.setenv("MAX_MODEL_CALLS_PER_DAY", "0")
     with pytest.raises(ValueError, match="positive integer"):
         quota.get_max_model_calls_per_day()
+
+
+def test_daily_token_budget_has_default_and_is_read_at_call_time(monkeypatch):
+    monkeypatch.delenv("DAILY_TOKEN_BUDGET", raising=False)
+    assert quota.get_daily_token_budget() == 200000
+    monkeypatch.setenv("DAILY_TOKEN_BUDGET", "50000")
+    assert quota.get_daily_token_budget() == 50000
+    monkeypatch.setenv("DAILY_TOKEN_BUDGET", "0")
+    with pytest.raises(ValueError, match="positive integer"):
+        quota.get_daily_token_budget()

@@ -63,3 +63,26 @@ Use `--no-retrieval` to run the same trips without guide passages. It writes a s
 Each row records `planned`, `checks_failed`, or `no_draft`; a `no_draft` row includes the provider failure cause. Pass rates use only trips that received a draft, and the summary begins with the number of trips without one. If more than half the LLM trips have no draft, the report says `Evaluation not meaningful: the model was unavailable` and writes only `eval/results_llm_partial.json`; `eval/results_llm.json` is written only when every trip got a draft. Partial results are resumable: trips with drafts are skipped, while trips without drafts are retried.
 
 Live evaluation will not start another trip when fewer than `CALLS_PER_TRIP_ESTIMATE` (3 by default) calls remain under the global daily cap. If the cap is hit during a trip, completed rows remain in the partial file for the next run. Live mode can spend model quota; no aggregate live-evaluation results have been recorded.
+
+## Pacing, selection and token budget
+
+Live runs share a free-tier allowance, so the command accepts a few controls that keep a run inside it:
+
+- `--max-trips N` evaluates at most `N` trips from the dataset.
+- `--only id1,id2` evaluates just those trip ids, in dataset order.
+- `--pause-seconds S` waits `S` seconds between trips (never after the last one). Set it to spread calls across a per-minute limit.
+- `--resume` (the default) skips trips that already have a draft in the saved results, so an interrupted run continues where it stopped. Pass `--no-resume` to re-run every selected trip from scratch.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.eval_trips --planner llm --live --only jaipur-3day,goa-4day --pause-seconds 20
+```
+
+Every row records the provider-reported prompt and completion tokens for that trip (when the provider returns a usage object). The summary reports the total tokens used and the mean per drafted trip. In `--live` mode it also prints a planning estimate, `about X tokens per trip; Y trips fit in the daily token budget`, where `Y` is `DAILY_TOKEN_BUDGET` (a positive integer setting, default `200000`) divided by the mean. The estimate uses only what a run has actually measured; with few drafted trips it is rough, and a cached response reports no fresh tokens.
+
+When both a retrieval run and a `--no-retrieval` run exist for the same planner, the command adds a paired table over the trips they share, showing each trip's checks, unsupported-stop rate and tokens with and without retrieval.
+
+The 18-trip dataset is small. A per-trip average from a handful of trips is easily skewed by one expensive plan, the paired table only covers ids present in both files, and a cached response reports no fresh tokens. Treat the numbers as a rough planning aid, not a measurement of model quality.
+
+## Planning estimates and their limits
+
+`DAILY_TOKEN_BUDGET` (default `200000`) is the number the live estimate divides by; it does not itself cap spending. The global call cap (`MAX_MODEL_CALLS_PER_DAY`) and the per-user daily caps still apply. Provider-reported token counts come from the provider's own usage field, so they can differ from a local token count and are absent for cached responses and for providers that omit usage.

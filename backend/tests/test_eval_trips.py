@@ -33,11 +33,13 @@ def test_summary_metrics_use_completed_trip_values():
         "status": "planned",
         "all_checks_passed": True, "revisions": 0, "unverified_stops": 1,
         "stops_per_day": [2, 0], "seconds": 2.0,
+        "prompt_tokens": 10, "completion_tokens": 5,
     }
     second = {
         "status": "planned",
         "all_checks_passed": True, "revisions": 1, "unverified_stops": 0,
         "stops_per_day": [1], "seconds": 4.0,
+        "prompt_tokens": 4, "completion_tokens": 1,
     }
     assert eval_trips.summarize([first, second]) == {
         "trips": 2,
@@ -60,6 +62,10 @@ def test_summary_metrics_use_completed_trip_values():
         "mean_estimate_budget_ratio": 0.0,
         "budget_pass_rate": 0.0,
         "mean_real_model_calls": 0.0,
+        "total_prompt_tokens": 14,
+        "total_completion_tokens": 6,
+        "total_tokens": 20,
+        "mean_tokens_per_drafted_trip": 10.0,
         "empty_days": 1,
         "mean_seconds": 3.0,
     }
@@ -319,4 +325,122 @@ def test_live_does_not_start_trip_with_too_few_estimated_calls_left(tmp_path):
     assert rows == []
     assert stopped is True
     assert called == []
+
+
+def test_parser_supports_evaluation_controls():
+    parser = eval_trips.build_parser()
+    defaults = parser.parse_args([])
+    assert defaults.max_trips is None
+    assert defaults.only is None
+    assert defaults.pause_seconds == 0.0
+    assert defaults.resume is True
+    args = parser.parse_args(["--max-trips", "3", "--only", "a,b", "--pause-seconds", "1.5", "--no-resume"])
+    assert args.max_trips == 3
+    assert args.only == "a,b"
+    assert args.pause_seconds == 1.5
+    assert args.resume is False
+    assert parser.parse_args(["--resume"]).resume is True
+
+
+def test_select_trips_filters_by_only_and_caps_count():
+    trips = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+    assert eval_trips.select_trips(trips, "c,a", None) == [{"id": "a"}, {"id": "c"}]
+    assert eval_trips.select_trips(trips, None, 2) == [{"id": "a"}, {"id": "b"}]
+    assert eval_trips.select_trips(trips, "b", 1) == [{"id": "b"}]
+    assert eval_trips.select_trips(trips, None, None) == trips
+
+
+def test_pause_seconds_sleeps_between_trips_not_after_last(tmp_path):
+    trips = [{"id": f"trip-{index}"} for index in range(3)]
+    sleeps = []
+    eval_trips.evaluate(
+        trips, "offline", False, tmp_path / "results_rules.json",
+        planner=lambda trip, offline, no_retrieval: (_state(), 0.1),
+        pause_seconds=2.5, sleep=sleeps.append, resume=False,
+    )
+    assert sleeps == [2.5, 2.5]
+
+
+def test_resume_false_reruns_every_trip(tmp_path):
+    path = tmp_path / "results_rules.json"
+    trips = [{"id": "trip-0"}, {"id": "trip-1"}]
+    eval_trips.evaluate(
+        trips, "offline", False, path,
+        planner=lambda trip, offline, no_retrieval: (_state(), 0.1),
+    )
+    skipped = []
+    eval_trips.evaluate(
+        trips, "offline", False, path,
+        planner=lambda trip, *args: (skipped.append(trip["id"]) or (_state(), 0.1)),
+    )
+    assert skipped == []
+    rerun = []
+    eval_trips.evaluate(
+        trips, "offline", False, path,
+        planner=lambda trip, *args: (rerun.append(trip["id"]) or (_state(), 0.1)),
+        resume=False,
+    )
+    assert rerun == ["trip-0", "trip-1"]
+
+
+def test_report_prints_token_totals_and_live_estimate(capsys, monkeypatch):
+    monkeypatch.setenv("DAILY_TOKEN_BUDGET", "100000")
+    rows = [{
+        "id": "trip", "status": "planned", "unresolved": [],
+        "checks": {name: True for name in eval_trips.REQUIRED_CHECKS},
+        "checks_passed_rate": 1.0, "all_checks_passed": True, "revisions": 0,
+        "unverified_stops": 0, "unsupported_stops": 0, "unsupported_stop_rate": 0.0,
+        "stops_per_day": [1], "seconds": 1.0, "real_model_calls": 2,
+        "estimate_inr": 100, "budget_inr": 200, "interest_coverage": 0.5,
+        "distinct_areas_per_day": [1], "duplicate_stops": 0, "stops_without_kind": 0,
+        "prompt_tokens": 4000, "completion_tokens": 1000,
+    }]
+    eval_trips._print_report(rows, False, mode="live", total_trips=1)
+    output = capsys.readouterr().out
+    assert "Total tokens (provider-reported): 5000" in output
+    assert "Mean tokens per drafted trip: 5000" in output
+    assert "about 5000 tokens per trip; 20 trips fit in the daily token budget" in output
+
+
+def test_main_honours_trip_selection_and_reports_tokens(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(eval_trips, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(eval_trips, "PROJECT_ROOT", tmp_path)
+    chosen = []
+
+    def fake_invoke(state):
+        chosen.append(state["request"]["destination"])
+        return {"draft": None}
+
+    monkeypatch.setattr(eval_trips, "planning_graph", SimpleNamespace(invoke=fake_invoke))
+    trips_path = tmp_path / "trips.json"
+    trips_path.write_text(json.dumps([
+        {"id": "trip-a", "destination": "Jaipur", "days": 1, "budget": 5000, "interests": [], "style": "relaxed"},
+        {"id": "trip-b", "destination": "Goa", "days": 1, "budget": 5000, "interests": [], "style": "relaxed"},
+        {"id": "trip-c", "destination": "Chennai", "days": 1, "budget": 5000, "interests": [], "style": "relaxed"},
+    ]), encoding="utf-8")
+    monkeypatch.setattr(eval_trips, "TRIPS_PATH", trips_path)
+    assert eval_trips.main(["--planner", "rules", "--only", "trip-c,trip-a", "--max-trips", "1", "--no-resume"]) == 0
+    output = capsys.readouterr().out
+    assert chosen == ["Jaipur"]
+    assert "Total tokens (provider-reported)" in output
+    assert (tmp_path / "results_rules.json").exists()
+
+
+def test_paired_comparison_lists_only_shared_trips(capsys):
+    with_retrieval = [
+        {"id": "a", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 100},
+        {"id": "b", "checks_passed": 5, "checks_total": 6, "unsupported_stop_rate": 0.5, "total_tokens": 200},
+        {"id": "only-retrieval", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 50},
+    ]
+    without_retrieval = [
+        {"id": "a", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.2, "total_tokens": 120},
+        {"id": "b", "checks_passed": 4, "checks_total": 6, "unsupported_stop_rate": 0.7, "total_tokens": 210},
+        {"id": "only-no-retrieval", "checks_passed": 6, "checks_total": 6, "unsupported_stop_rate": 0.0, "total_tokens": 80},
+    ]
+    eval_trips._print_paired_comparison(with_retrieval, without_retrieval)
+    output = capsys.readouterr().out
+    assert "Shared trips: 2" in output
+    assert "| a |" in output and "| b |" in output
+    assert "only-retrieval" not in output
+    assert "only-no-retrieval" not in output
 

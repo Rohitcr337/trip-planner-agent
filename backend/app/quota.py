@@ -11,6 +11,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 MAX_MODEL_CALLS_PER_DAY = 15
+DEFAULT_DAILY_TOKEN_BUDGET = 200000
 PER_USER_DAILY_CALLS = int(os.getenv("PER_USER_DAILY_CALLS", "5"))
 DEFAULT_PARSE_CALLS_PER_USER_PER_DAY = 10
 DEFAULT_ASK_CALLS_PER_USER_PER_DAY = 10
@@ -29,6 +30,11 @@ def get_max_model_calls_per_day() -> int:
     if limit <= 0:
         raise ValueError("MAX_MODEL_CALLS_PER_DAY must be a positive integer.")
     return limit
+
+
+def get_daily_token_budget() -> int:
+    """Return the daily provider-reported token budget used for planning estimates."""
+    return _positive_int_env("DAILY_TOKEN_BUDGET", DEFAULT_DAILY_TOKEN_BUDGET)
 
 
 class ModelCallLimitReached(RuntimeError):

@@ -22,8 +22,10 @@ from backend.app.candidate_rules import trip_interest_coverage
 from backend.app.fake_model import create_fake_model
 from backend.app.graph.build import planning_graph
 from backend.app.graph import nodes
+from backend.app import llm
 from backend.app.quota import (
     ModelCallLimitReached,
+    get_daily_token_budget,
     get_max_model_calls_per_day,
     get_model_call_count,
 )
@@ -41,7 +43,30 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--offline", action="store_true", help="Use the deterministic sample model (default).")
     mode.add_argument("--live", action="store_true", help="Use the configured model provider and daily quota.")
     parser.add_argument("--no-retrieval", action="store_true", help="Run without retrieved guide passages.")
+    parser.add_argument("--max-trips", type=int, default=None, metavar="N", help="Evaluate at most N trips.")
+    parser.add_argument("--only", default=None, metavar="IDS", help="Comma-separated trip ids to evaluate.")
+    parser.add_argument(
+        "--pause-seconds", type=float, default=0.0, metavar="S",
+        help="Pause S seconds between trips (never after the last).",
+    )
+    parser.add_argument(
+        "--resume", action=argparse.BooleanOptionalAction, default=True,
+        help="Skip trips that already have a draft in the saved results (default: on).",
+    )
     return parser
+
+
+def select_trips(
+    trips: list[dict[str, Any]], only: str | None, max_trips: int | None
+) -> list[dict[str, Any]]:
+    """Keep the requested trip ids, in dataset order, then cap the count."""
+    selected = trips
+    if only:
+        wanted = {item.strip() for item in only.split(",") if item.strip()}
+        selected = [trip for trip in selected if trip["id"] in wanted]
+    if max_trips is not None:
+        selected = selected[:max_trips]
+    return selected
 
 
 def _resolve_trip(spec: dict[str, Any], today=None) -> dict[str, Any]:
@@ -81,6 +106,9 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         area_count for row in drafted for area_count in row.get("distinct_areas_per_day", [])
     ]
     budget_ratios = [row["estimate_budget_ratio"] for row in drafted if row.get("estimate_budget_ratio") is not None]
+    total_prompt_tokens = sum(row.get("prompt_tokens", 0) for row in results)
+    total_completion_tokens = sum(row.get("completion_tokens", 0) for row in results)
+    total_tokens = total_prompt_tokens + total_completion_tokens
     return {
         "trips": count,
         "drafted_trips": drafted_count,
@@ -102,6 +130,10 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "mean_estimate_budget_ratio": sum(budget_ratios) / len(budget_ratios) if budget_ratios else 0.0,
         "budget_pass_rate": sum(bool(row.get("checks", {}).get("budget")) for row in drafted) / drafted_count if drafted_count else 0.0,
         "mean_real_model_calls": sum(row.get("real_model_calls", 0) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "total_prompt_tokens": total_prompt_tokens,
+        "total_completion_tokens": total_completion_tokens,
+        "total_tokens": total_tokens,
+        "mean_tokens_per_drafted_trip": total_tokens / drafted_count if drafted_count else 0.0,
         "empty_days": sum(sum(stops == 0 for stops in row["stops_per_day"]) for row in drafted),
         "mean_seconds": sum(row["seconds"] for row in results) / count if count else 0.0,
     }
@@ -159,7 +191,7 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
 
 def _record(
     spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: int,
-    planner_name: str | None = None,
+    planner_name: str | None = None, tokens: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     checks = {item["name"]: bool(item["passed"]) for item in state.get("checks", [])}
     for name in REQUIRED_CHECKS:
@@ -191,6 +223,8 @@ def _record(
     budget = request.get("budget")
     estimate = breakdown["estimate_inr"]
     failure_type = state.get("draft_failure_type")
+    prompt_tokens = int((tokens or {}).get("prompt_tokens", 0))
+    completion_tokens = int((tokens or {}).get("completion_tokens", 0))
     if failure_type == "provider":
         status = "model_failure"
     elif failure_type == "error":
@@ -232,6 +266,9 @@ def _record(
         "estimate_budget_ratio": estimate / budget if estimate is not None and budget else None,
         "seconds": round(seconds, 4),
         "real_model_calls": calls,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": prompt_tokens + completion_tokens,
     }
 
 
@@ -295,18 +332,26 @@ def evaluate(
     planner: Callable[[dict[str, Any], bool, bool], tuple[dict[str, Any], float]] = _plan_one,
     quota_count: Callable[[], int] = get_model_call_count,
     planner_name: str | None = None,
+    *,
+    resume: bool = True,
+    pause_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[list[dict[str, Any]], bool]:
     partial_path = _partial_path(output_path) if mode == "live" else output_path
-    results = (
-        _merge_results(
-            _read_existing(output_path, mode, no_retrieval),
-            _read_existing(partial_path, mode, no_retrieval),
+    if resume:
+        results = (
+            _merge_results(
+                _read_existing(output_path, mode, no_retrieval),
+                _read_existing(partial_path, mode, no_retrieval),
+            )
+            if partial_path != output_path
+            else _read_existing(output_path, mode, no_retrieval)
         )
-        if partial_path != output_path
-        else _read_existing(output_path, mode, no_retrieval)
-    )
+    else:
+        results = []
     completed = {row["id"] for row in results if _status(row) != "no_draft"}
     stopped_at_cap = False
+    processed_this_run = 0
     call_cap = get_max_model_calls_per_day() if mode == "live" else 0
     for trip in trips:
         if trip["id"] in completed:
@@ -314,7 +359,11 @@ def evaluate(
         if mode == "live" and call_cap - quota_count() < CALLS_PER_TRIP_ESTIMATE:
             stopped_at_cap = True
             break
+        if processed_this_run > 0 and pause_seconds > 0:
+            sleep(pause_seconds)
+        processed_this_run += 1
         before = quota_count() if mode == "live" else 0
+        before_tokens = llm.total_token_usage()
         try:
             state, seconds = planner(trip, mode == "offline", no_retrieval)
         except ModelCallLimitReached:
@@ -333,9 +382,12 @@ def evaluate(
             }
             seconds = 0.0
         after = quota_count() if mode == "live" else 0
+        after_tokens = llm.total_token_usage()
+        tokens = {key: after_tokens[key] - before_tokens[key] for key in before_tokens}
         row = _record(
             trip, state, seconds, after - before,
             planner_name or ("rules" if mode == "offline" else "llm"),
+            tokens=tokens,
         )
         results = _merge_results(results, [row])
         if _status(row) not in {"no_draft", "error", "model_failure"}:
@@ -396,6 +448,19 @@ def _print_report(
     print(f"Mean estimate / budget ratio: {summary['mean_estimate_budget_ratio']:.2f}")
     print(f"Empty days: {summary['empty_days']}")
     print(f"Mean seconds: {summary['mean_seconds']:.2f}")
+    print(
+        f"Total tokens (provider-reported): {summary['total_tokens']} "
+        f"({summary['total_prompt_tokens']} prompt, {summary['total_completion_tokens']} completion)"
+    )
+    print(f"Mean tokens per drafted trip: {summary['mean_tokens_per_drafted_trip']:.0f}")
+    if mode == "live":
+        budget = get_daily_token_budget()
+        per_trip = summary["mean_tokens_per_drafted_trip"]
+        if per_trip > 0:
+            fits = int(budget // per_trip)
+            print(f"Planning estimate: about {per_trip:.0f} tokens per trip; {fits} trips fit in the daily token budget ({budget}).")
+        else:
+            print(f"Planning estimate: no provider-reported tokens yet; daily token budget {budget}.")
     if mode == "live" and no_draft > total / 2:
         print("Evaluation not meaningful: the model was unavailable")
     if stopped:
@@ -439,6 +504,28 @@ def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str,
           f"{rules['mean_estimate_budget_ratio']:.2f} | {llm['mean_estimate_budget_ratio']:.2f} | unclear |")
 
 
+def _print_paired_comparison(
+    retrieval_rows: list[dict[str, Any]], no_retrieval_rows: list[dict[str, Any]]
+) -> None:
+    """Compare retrieval and no-retrieval runs on the trips they share."""
+    without_by_id = {row["id"]: row for row in no_retrieval_rows}
+    pairs = [(row, without_by_id[row["id"]]) for row in retrieval_rows if row["id"] in without_by_id]
+    if not pairs:
+        return
+    print("\nPaired retrieval comparison (shared trips only)")
+    print(f"Shared trips: {len(pairs)}")
+    print("| Trip | Checks with retrieval | Checks without | Unsupported with | Unsupported without | Tokens with | Tokens without |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
+    for with_row, without_row in pairs:
+        def checks(value: dict[str, Any]) -> str:
+            return f"{value.get('checks_passed', 0)}/{value.get('checks_total', 0)}"
+        print(
+            f"| {with_row['id']} | {checks(with_row)} | {checks(without_row)} | "
+            f"{with_row.get('unsupported_stop_rate', 0.0):.1%} | {without_row.get('unsupported_stop_rate', 0.0):.1%} | "
+            f"{with_row.get('total_tokens', 0)} | {without_row.get('total_tokens', 0)} |"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -453,10 +540,12 @@ def main(argv: list[str] | None = None) -> int:
     suffix = f"_{args.planner}" + ("_no_retrieval" if args.no_retrieval else "") + ".json"
     output_path = RESULTS_DIR / f"results{suffix}"
     trips = json.loads(TRIPS_PATH.read_text(encoding="utf-8"))
+    trips = select_trips(trips, args.only, args.max_trips)
     if args.live:
         print("Live evaluation uses the configured model provider and daily quota.")
     results, stopped = evaluate(
         trips, mode, args.no_retrieval, output_path, planner_name=args.planner,
+        resume=args.resume, pause_seconds=args.pause_seconds,
     )
     final_path = output_path if mode != "live" or all(_status(row) != "no_draft" for row in results) and len({row['id'] for row in results if _status(row) != 'no_draft'}) == len(trips) else _partial_path(output_path)
     print(f"Results saved to {final_path.relative_to(PROJECT_ROOT)}")
@@ -473,6 +562,17 @@ def main(argv: list[str] | None = None) -> int:
             _print_comparison(results, other_rows)
         else:
             _print_comparison(other_rows, results)
+    paired_suffix = f"_{args.planner}" + ("" if args.no_retrieval else "_no_retrieval") + ".json"
+    paired_path = RESULTS_DIR / f"results{paired_suffix}"
+    paired_rows = _merge_results(
+        _read_existing(paired_path, mode, not args.no_retrieval),
+        _read_existing(_partial_path(paired_path), mode, not args.no_retrieval),
+    )
+    if paired_rows:
+        if args.no_retrieval:
+            _print_paired_comparison(paired_rows, results)
+        else:
+            _print_paired_comparison(results, paired_rows)
     return 0
 
 
