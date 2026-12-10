@@ -80,7 +80,7 @@ def _resolve_trip(spec: dict[str, Any], today=None) -> dict[str, Any]:
 
 
 def _status(row: dict[str, Any]) -> str:
-    if row.get("status") in {"planned", "checks_failed", "no_draft", "model_failure", "error"}:
+    if row.get("status") in {"planned", "checks_failed", "no_draft", "model_failure", "error", "infeasible_budget"}:
         return row["status"]
     if not row.get("stops_per_day"):
         return "no_draft"
@@ -89,9 +89,13 @@ def _status(row: dict[str, Any]) -> str:
 
 def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
     count = len(results)
-    drafted = [row for row in results if _status(row) != "no_draft"]
+    drafted = [
+        row for row in results
+        if _status(row) not in {"no_draft", "infeasible_budget"}
+    ]
     drafted_count = len(drafted)
-    no_draft = count - drafted_count
+    infeasible_budget = sum(_status(row) == "infeasible_budget" for row in results)
+    no_draft = count - drafted_count - infeasible_budget
     first_pass = sum(row["all_checks_passed"] and row["revisions"] == 0 for row in drafted)
     after_revision = sum(row["all_checks_passed"] and row["revisions"] > 0 for row in drafted)
     stop_count = sum(sum(row["stops_per_day"]) for row in drafted)
@@ -113,6 +117,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "trips": count,
         "drafted_trips": drafted_count,
         "trips_without_draft": no_draft,
+        "infeasible_budget": infeasible_budget,
         "first_draft_pass_rate": first_pass / drafted_count if drafted_count else 0.0,
         "pass_after_revision_rate": after_revision / drafted_count if drafted_count else 0.0,
         "mean_revisions": sum(row["revisions"] for row in drafted) / drafted_count if drafted_count else 0.0,
@@ -222,10 +227,13 @@ def _record(
     ]
     budget = request.get("budget")
     estimate = breakdown["estimate_inr"]
+    infeasible = state.get("budget_infeasible") or {}
     failure_type = state.get("draft_failure_type")
     prompt_tokens = int((tokens or {}).get("prompt_tokens", 0))
     completion_tokens = int((tokens or {}).get("completion_tokens", 0))
-    if failure_type == "provider":
+    if not has_draft and infeasible:
+        status = "infeasible_budget"
+    elif failure_type == "provider":
         status = "model_failure"
     elif failure_type == "error":
         status = "error"
@@ -249,6 +257,8 @@ def _record(
         "all_checks_passed": all_passed,
         "status": status,
         "cause": (state.get("draft_error") or "no draft was produced") if not has_draft else None,
+        "minimum_budget_inr": infeasible.get("minimum_budget_inr"),
+        "budget_notice": infeasible.get("notice"),
         "revisions": int(state.get("revisions", 0)),
         "unresolved": state.get("unresolved", []),
         "unverified_stops": sum(bool(stop.get("unverified")) for stop in stops),
@@ -398,7 +408,7 @@ def evaluate(
         stopped_at_cap = stopped_at_cap or mode == "live"
     all_trips_drafted = (
         len(completed) == len(trips)
-        and all(_status(row) != "no_draft" for row in results)
+        and all(_status(row) not in {"no_draft", "infeasible_budget"} for row in results)
     )
     final_path = output_path if mode != "live" or all_trips_drafted else partial_path
     _save(final_path, mode, no_retrieval, results, stopped_at_cap)
@@ -433,6 +443,7 @@ def _print_report(
     summary = summarize(results)
     print("\nSummary")
     print(f"Trips without a draft: {no_draft} of {total}")
+    print(f"Infeasible budgets: {summary['infeasible_budget']}")
     print(f"Pass rates use drafted trips only: {summary['drafted_trips']} of {total}")
     print(f"First-draft all-check pass rate: {summary['first_draft_pass_rate']:.1%}")
     print(f"All-check pass after revision: {summary['pass_after_revision_rate']:.1%}")

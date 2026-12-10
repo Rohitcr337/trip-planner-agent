@@ -45,6 +45,7 @@ def test_summary_metrics_use_completed_trip_values():
         "trips": 2,
         "drafted_trips": 2,
         "trips_without_draft": 0,
+        "infeasible_budget": 0,
         "first_draft_pass_rate": 0.5,
         "pass_after_revision_rate": 0.5,
         "mean_revisions": 0.5,
@@ -208,6 +209,26 @@ def test_no_draft_status_records_cause_and_pass_rates_exclude_it():
         "unverified_stops": 0, "stops_per_day": [1], "seconds": 1.0,
     }])
     assert summary["trips_without_draft"] == 1
+    assert summary["first_draft_pass_rate"] == 1.0
+
+
+def test_infeasible_budget_is_recorded_separately_and_excluded_from_pass_rates():
+    state = _state()
+    state["draft"] = None
+    state["checks"] = []
+    state["budget_infeasible"] = {
+        "minimum_budget_inr": 1300.0,
+        "notice": "This budget is below the estimated minimum of INR 1,300 for 2 days.",
+    }
+    row = eval_trips._record({"id": "cheap", **state["request"]}, state, 0.2, 0)
+    assert row["status"] == "infeasible_budget"
+    assert row["minimum_budget_inr"] == 1300.0
+    summary = eval_trips.summarize([row, {
+        "status": "planned", "all_checks_passed": True, "revisions": 0,
+        "unverified_stops": 0, "stops_per_day": [1], "seconds": 1.0,
+    }])
+    assert summary["infeasible_budget"] == 1
+    assert summary["drafted_trips"] == 1
     assert summary["first_draft_pass_rate"] == 1.0
 
 

@@ -397,6 +397,37 @@ def _planning_event_stream(
     try:
         updates = planning_graph.stream(initial_state, stream_mode="updates")
         yield from _stream_updates(updates, current, previous)
+        infeasible = current.get("budget_infeasible") or {}
+        if current.get("draft") is None and infeasible:
+            live_data = current.get("live_data") or {}
+            weather = live_data.get("weather") or {}
+            yield _event("result", {
+                "draft": None,
+                "notice": infeasible.get("notice"),
+                "minimum_budget_inr": infeasible.get("minimum_budget_inr"),
+                "weather_status": {
+                    "available": bool(weather.get("available")),
+                    "reason": weather.get("reason") or "",
+                },
+                "city_center": {
+                    "lat": CITY_COORDS[request.destination][0],
+                    "lon": CITY_COORDS[request.destination][1],
+                },
+                "cost_breakdown": trip_cost_breakdown(
+                    {}, request.model_dump(), live_data.get("costs") or {}
+                ),
+                "checks": current.get("checks", []),
+                "revisions": current.get("revisions", 0),
+                "unresolved": current.get("unresolved", []),
+                "avoid": request.avoid,
+                "costs_are_estimates": True,
+                "demo": demo,
+                "provider": (current.get("provider_info") or {}).get(
+                    "name", "offline" if demo else "gemini"
+                ),
+                "remaining_calls": remaining_calls,
+            })
+            return
         if current.get("draft") is None:
             why = current.get("draft_error") or "No itinerary draft was returned by the planning graph."
             logger.warning("Planning ended without a draft: %s", why)

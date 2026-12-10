@@ -95,7 +95,7 @@ def test_offline_run_uses_retrieved_stops_and_makes_no_model_or_http_calls():
 
 def test_offline_fake_also_handles_revision_prompts():
     args = build_parser().parse_args([
-        "--city", "Goa", "--days", "1", "--budget", "1",
+        "--city", "Goa", "--days", "1", "--budget", "255",
         "--interests", "beach", "--no-weather",
     ])
     lines = []

@@ -103,6 +103,24 @@ describe("App", () => {
     expect(status.textContent).toContain("Little guide material was found for this request, so suggestions are unverified");
   });
 
+  it("shows an infeasible-budget notice calmly without a save action", async () => {
+    streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({
+      type: "result",
+      data: {
+        ...result,
+        draft: null,
+        notice: "This budget is below the estimated minimum of INR 1,300 for 2 days (transport, meals and a budget stay). Try fewer days or a higher budget.",
+        minimum_budget_inr: 1300,
+      },
+    }));
+    render(<App />);
+    await fillAndSubmit();
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toContain("estimated minimum of INR 1,300");
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+    expect(screen.getByText("No itinerary was drafted")).toBeTruthy();
+  });
+
   it("maps error codes and hides Retry button when error is not retryable", async () => {
     streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({
       type: "error",

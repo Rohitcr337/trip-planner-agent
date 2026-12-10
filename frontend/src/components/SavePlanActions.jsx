@@ -57,6 +57,7 @@ export default function SavePlanActions({ request, result, formChanged = false }
     await approveExisting(created.data.id, operationId);
   }
 
+  if (!result?.draft) return null;
   if (result?.demo === true) {
     return <p className="rounded-card bg-surface-muted p-4 text-small text-text-muted">Sample plans can&apos;t be saved</p>;
   }

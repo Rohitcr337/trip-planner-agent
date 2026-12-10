@@ -313,6 +313,26 @@ def test_no_guide_content_returns_unverified_stops_and_calm_notice(tmp_path, mon
     assert any("unverified" in a.lower() for a in result["draft"]["assumptions"])
 
 
+def test_infeasible_budget_returns_result_without_calling_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
+    headers = _auth_headers(tmp_path, monkeypatch)
+    with patch("backend.app.graph.nodes.ask") as ask, \
+         patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
+         patch("backend.app.graph.nodes.load_costs", return_value=CITY_COSTS), \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        response = client.post("/plan", json={**REQUEST, "budget": 200}, headers=headers)
+
+    assert response.status_code == 200
+    events = _events(response.text)
+    assert events[-1][0] == "result"
+    result = events[-1][1]
+    assert result["draft"] is None
+    assert result["minimum_budget_inr"] == 250.0
+    assert "estimated minimum of INR 250" in result["notice"]
+    assert result["cost_breakdown"]["estimate_inr"] == 250.0
+    ask.assert_not_called()
+
+
 def test_demo_mode_uses_passage_grounded_plan_without_api_calls(tmp_path, monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "1")
     monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)

@@ -87,3 +87,19 @@ class TestLoadCosts:
             costs.load_costs("Completeville")
 
         assert "not found" in str(exc_info.value)
+
+
+class TestMinimumFixedCost:
+    def test_complete_table_returns_transport_meals_and_stay(self):
+        result = costs.load_costs("Completeville")
+        # 2 days: 2 * (50 transport + 2 * 100 meals) + 1 night * 800 stay.
+        assert costs.minimum_fixed_cost(result, 2) == 1300.0
+        assert costs.minimum_fixed_cost(result, 1) == 250.0
+
+    def test_incomplete_table_returns_none(self):
+        result = costs.load_costs("Halfville")
+        assert costs.minimum_fixed_cost(result, 2) is None
+
+    def test_non_dict_or_bad_days_returns_none(self):
+        assert costs.minimum_fixed_cost({}, 2) is None
+        assert costs.minimum_fixed_cost(costs.load_costs("Completeville"), 0) is None

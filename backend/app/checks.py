@@ -5,12 +5,12 @@ import logging
 import re
 from typing import NamedTuple, Any
 
+from backend.app.costs import MEALS_PER_DAY
 from backend.app.tools import get_distance
 
 logger = logging.getLogger(__name__)
 
 BUDGET_TOLERANCE = 0.0
-MEALS_PER_DAY = 2
 MAX_LEG_MINUTES = 60
 MAX_DAY_TRAVEL_MINUTES = 180
 MAX_ACTIVE_MINUTES = {"relaxed": 420, "packed": 660}

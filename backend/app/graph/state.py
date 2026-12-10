@@ -59,6 +59,9 @@ class TripState(TypedDict):
     draft_error: str | None
     draft_failure_type: str | None
 
+    # Fixed-cost infeasibility details when the budget cannot cover the minimum.
+    budget_infeasible: dict[str, Any] | None
+
     # CLI-only switch and captured response for explicit failed-parse debugging.
     debug_save: bool
     debug_raw_response: str | None

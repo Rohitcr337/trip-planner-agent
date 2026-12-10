@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from backend.app.checks import run_checks
-from backend.app.costs import estimate_stop_cost, load_costs
+from backend.app.costs import estimate_stop_cost, load_costs, minimum_fixed_cost
 from backend.app.fake_model import (
     _clean_excerpt, build_candidate_pool, excerpt_for_stop,
 )
@@ -430,6 +430,25 @@ def _support_excerpt(stop_name: str, passage_text: str) -> str:
     return ""
 
 
+def _budget_infeasible(state: TripState, request: dict[str, Any]) -> dict[str, Any] | None:
+    """Return fixed-cost infeasibility details when the budget cannot cover them."""
+    costs = (state.get("live_data") or {}).get("costs") or {}
+    minimum = minimum_fixed_cost(costs, int(request.get("days") or 0))
+    if minimum is None:
+        return None
+    budget = float(request.get("budget") or 0)
+    if minimum <= budget:
+        return None
+    days = int(request.get("days") or 0)
+    day_word = "day" if days == 1 else "days"
+    notice = (
+        f"This budget is below the estimated minimum of INR {minimum:,.0f} "
+        f"for {days} {day_word} (transport, meals and a budget stay). "
+        "Try fewer days or a higher budget."
+    )
+    return {"minimum_budget_inr": minimum, "notice": notice}
+
+
 def draft_node(state: TripState) -> TripState:
     """Create and verify a structured itinerary draft from retrieved evidence."""
     t0 = time.perf_counter()
@@ -437,6 +456,20 @@ def draft_node(state: TripState) -> TripState:
     if not request:
         _log("draft", "no request", "skipped", time.perf_counter() - t0)
         return state
+
+    infeasible = _budget_infeasible(state, request)
+    if infeasible is not None:
+        result = dict(state)
+        result["draft"] = None
+        result["budget_infeasible"] = infeasible
+        result["feedback"] = list(state.get("feedback") or [])
+        _log(
+            "draft",
+            request["destination"],
+            f"skipped: budget below INR {infeasible['minimum_budget_inr']:,.0f} minimum",
+            time.perf_counter() - t0,
+        )
+        return result
 
     try:
         validated, candidate_issues = _create_draft(state)
@@ -807,6 +840,13 @@ def _create_draft(
 def check_node(state: TripState) -> TripState:
     """Run all deterministic checks and collect actionable revision feedback."""
     t0 = time.perf_counter()
+    if state.get("draft") is None and state.get("budget_infeasible"):
+        result = dict(state)
+        result["checks"] = []
+        result["feedback"] = list(state.get("feedback") or [])
+        result["unresolved"] = list(state.get("unresolved") or [])
+        _log("check", "draft", "skipped: infeasible budget", time.perf_counter() - t0)
+        return result
     checks = run_checks(state)
     candidate_issues = state.get("candidate_issues") or []
     candidate_issue_revision_done = bool(state.get("candidate_issue_revision_done"))

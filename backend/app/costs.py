@@ -13,6 +13,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 COSTS_PATH = ROOT / "data" / "costs.json"
+MEALS_PER_DAY = 2
 
 REQUIRED_FIELDS = (
     "meal_budget",
@@ -36,6 +37,22 @@ def estimate_stop_cost(kind: str | None, costs: dict[str, Any]) -> float:
     else:
         value = costs.get("typical_entry_fee_low")
     return float(value) if value is not None else 0.0
+
+
+def minimum_fixed_cost(costs: dict[str, Any], days: int) -> float | None:
+    """Return transport, meals and stay cost, or None when the table is incomplete."""
+    if not isinstance(costs, dict) or costs.get("complete") is not True:
+        return None
+    try:
+        transport = float(costs["local_transport_per_day"])
+        meal = float(costs["meal_budget"])
+        stay = float(costs["stay_budget_per_night"])
+        day_count = int(days)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if day_count < 1:
+        return None
+    return day_count * (transport + MEALS_PER_DAY * meal) + max(day_count - 1, 0) * stay
 
 
 def _load_file() -> dict[str, Any]:
