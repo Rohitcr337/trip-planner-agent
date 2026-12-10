@@ -161,7 +161,9 @@ npm run build
 
 Retrieval uses the local TF-IDF index plus saved query expansion. On the easy set, 20 of 20 answerable questions appear in the top 4, with 18 of 20 first and MRR 0.950. On the hard set, 9 of 15 answerable questions appear in the top 4, with 7 of 15 first and MRR 0.500; 3 of 5 unanswerable questions are rejected. TF-IDF is word-based, so wording and morphology can still affect retrieval. See [docs/retrieval_results.md](docs/retrieval_results.md) for the baseline, expansion, phrasing and rejected experiments.
 
-The offline evaluation is a plumbing check, not a measure of real model quality: it runs the deterministic rules planner through the same graph. Across 18 trips, 16 of 18 first drafts passed every check (88.9%); after the bounded revision loop, 0 of 18 passed every check. The run averaged 0.33 revisions per trip, marked 0% of stops unverified, used guide candidates for 75.7% of stops, produced 2 empty days, took about 0.08 seconds per trip and made 0 real model calls. See [docs/evaluation.md](docs/evaluation.md) and `eval/results_rules.json`. Live evaluation has not yet been run.
+The offline evaluation is a plumbing check, not a measure of real model quality: it runs the deterministic rules planner through the same graph. Across 18 trips, 16 of 18 first drafts passed every check (88.9%); after the bounded revision loop, 0 of 18 passed every check. The run averaged 0.33 revisions per trip, marked 0% of stops unverified, used guide candidates for 75.7% of stops, produced 2 empty days, took about 0.08 seconds per trip and made 0 real model calls. See [docs/evaluation.md](docs/evaluation.md) and `eval/results_rules.json`.
+
+Live LLM evaluation is still incomplete. With retrieval, the partial run attempted 8 of 18 trips before the daily cap: 7 produced drafts and 1 did not; among drafted trips, 6/7 passed all checks on the first draft, 0/7 after revision, the unsupported/unverified stop rate was 6.8%, and the run used 21,251 provider-reported tokens (usage was missing on 2 drafted rows). Without retrieval, all 18 ids were attempted but only 5 produced drafts (13 `no_draft`, mostly provider 429/cooldown); those 5 drafted trips passed all checks with 0% unsupported stops, used 4,635 provider-reported tokens (usage on 3 rows) and had much lower estimated costs. These are small, partial provider-stability samples, not proof of model quality; see [docs/evaluation.md](docs/evaluation.md) for the paired coverage table and limits.
 
 ## Limitations
 
@@ -171,7 +173,7 @@ The offline evaluation is a plumbing check, not a measure of real model quality:
 - The model provider has a small daily free-tier quota; live planning is capped per user and globally.
 - Public-link rate limits and body limits are in-memory and per instance, so they reset when the service restarts or scales.
 - A Render blueprint is included, but no hosted deployment has been created or verified.
-- Live model quality is unmeasured until a live evaluation run is completed.
+- Live evaluation is incomplete; only partial provider runs exist, so live model quality is still unmeasured.
 
 ## Roadmap
 
