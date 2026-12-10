@@ -55,7 +55,7 @@ def _resolve_trip(spec: dict[str, Any], today=None) -> dict[str, Any]:
 
 
 def _status(row: dict[str, Any]) -> str:
-    if row.get("status") in {"planned", "checks_failed", "no_draft"}:
+    if row.get("status") in {"planned", "checks_failed", "no_draft", "model_failure", "error"}:
         return row["status"]
     if not row.get("stops_per_day"):
         return "no_draft"
@@ -149,9 +149,12 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
             result = planning_graph.invoke(initial_state)
     except ModelCallLimitReached:
         raise
-    finally:
-        elapsed = time.perf_counter() - started
-    return result, elapsed
+    except Exception as exc:
+        result = dict(initial_state)
+        result["draft_error"] = str(exc)
+        result["draft_failure_type"] = "error"
+        return result, time.perf_counter() - started
+    return result, time.perf_counter() - started
 
 
 def _record(
@@ -187,6 +190,15 @@ def _record(
     ]
     budget = request.get("budget")
     estimate = breakdown["estimate_inr"]
+    failure_type = state.get("draft_failure_type")
+    if failure_type == "provider":
+        status = "model_failure"
+    elif failure_type == "error":
+        status = "error"
+    elif not has_draft:
+        status = "no_draft"
+    else:
+        status = "planned" if all_passed else "checks_failed"
     return {
         "id": spec["id"],
         "planner": planner_name or ("rules" if state.get("fake_model") is not None else "llm"),
@@ -201,7 +213,7 @@ def _record(
         "checks_total": len(checks),
         "checks_passed_rate": sum(bool(value) for value in checks.values()) / len(checks) if checks else 0.0,
         "all_checks_passed": all_passed,
-        "status": "no_draft" if not has_draft else "planned" if all_passed else "checks_failed",
+        "status": status,
         "cause": (state.get("draft_error") or "no draft was produced") if not has_draft else None,
         "revisions": int(state.get("revisions", 0)),
         "unresolved": state.get("unresolved", []),
@@ -308,13 +320,25 @@ def evaluate(
         except ModelCallLimitReached:
             stopped_at_cap = True
             break
+        except Exception as exc:
+            # Catch unexpected exceptions from the planner, record and continue
+            state = {
+                "request": _resolve_trip(trip),
+                "draft": None,
+                "draft_error": str(exc),
+                "draft_failure_type": "error",
+                "checks": [],
+                "revisions": 0,
+                "unresolved": [],
+            }
+            seconds = 0.0
         after = quota_count() if mode == "live" else 0
         row = _record(
             trip, state, seconds, after - before,
             planner_name or ("rules" if mode == "offline" else "llm"),
         )
         results = _merge_results(results, [row])
-        if _status(row) != "no_draft":
+        if _status(row) not in {"no_draft", "error", "model_failure"}:
             completed.add(trip["id"])
         _save(partial_path, mode, no_retrieval, results, stopped=False)
     attempted = {row["id"] for row in results}

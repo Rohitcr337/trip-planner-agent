@@ -765,7 +765,7 @@ def check_node(state: TripState) -> TripState:
 
 
 def revise_node(state: TripState) -> TripState:
-    """Ask for a revision and retain the previous draft if parsing fails."""
+    """Ask for a revision and retain the previous draft if parsing fails or model is unavailable."""
     t0 = time.perf_counter()
     previous = state.get("draft")
     result = dict(state)
@@ -776,6 +776,18 @@ def revise_node(state: TripState) -> TripState:
         result["provider_info"] = _draft_provider_info(state)
         result["candidate_issues"] = candidate_issues
         _log("revise", str(state.get("revisions", 0)), "draft updated", time.perf_counter() - t0)
+    except ModelUnavailableError as exc:
+        discard_response_cache()
+        cause = exc.diagnostic or "model provider request failed"
+        short_cause = cause.split(";")[0].strip() if ";" in cause else cause
+        result["draft"] = previous
+        result["feedback"] = [
+            *state.get("feedback", []),
+            f"Revision unavailable: {short_cause}",
+        ]
+        if previous is None:
+            result["unresolved"] = [*state.get("unresolved", []), f"Revision unavailable: {short_cause}"]
+        _log("revise", str(state.get("revisions", 0)), "model unavailable", time.perf_counter() - t0)
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()
         result["draft"] = previous
