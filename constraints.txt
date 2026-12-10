@@ -76,7 +76,7 @@ sympy==1.14.0
 tenacity==8.5.0
 threadpoolctl==3.8.0
 tqdm==4.70.1
-typer==0.27.3
+typer==0.29.3
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 ujson==6.0.0
