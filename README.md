@@ -108,6 +108,18 @@ docker compose up --build
 
 Open `http://localhost:8000`. The built React app and API are served by the same container. The image fetches the guide files and builds the retrieval index during its build. Compose defaults `DEMO_MODE` to `1`, so sample planning works without model credentials. For live planning, set `DEMO_MODE=0` and provide `LLM_API_KEY` through the optional `.env` file. SQLite data and response caches persist in the `app_var` and `app_cache` named volumes.
 
+## Deploy to Render
+
+`render.yaml` describes a single free Docker web service named `cairn` with `/health` as its health check and `DEMO_MODE=1`. The repository is not deployed by this file; creating the service is a manual dashboard step.
+
+1. In the Render Dashboard, choose **New → Blueprint**.
+2. Connect the Git repository and choose the branch that contains `render.yaml`.
+3. Review the plan: one web service, Docker runtime, free plan, health check `/health`, and `DEMO_MODE=1`.
+4. Leave the optional `sync: false` environment placeholders empty for the public demo, then apply the Blueprint.
+5. Open the service URL Render assigns after the first deploy.
+
+A free Render instance can take about a minute to wake from sleep, so the first request after idle time may be slow. The free instance has an ephemeral filesystem: SQLite accounts, saved trips and response caches can reset when the service sleeps, restarts or redeploys. The public demo intentionally runs in demo mode with sample plans; set `DEMO_MODE=0` and configure model credentials only if you want live planning on a paid or persistent setup.
+
 ## Demo mode
 
 Set `DEMO_MODE=1` for deterministic offline sample plans. Demo planning needs no login. It does not call the model provider; map tiles and any explicitly enabled external weather or place services can still make network requests. Costs in demo and live plans are estimates.

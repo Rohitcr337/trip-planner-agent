@@ -1,0 +1,55 @@
+services:
+  - type: web
+    name: cairn
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DEMO_MODE
+        value: "1"
+      - key: LLM_API_KEY
+        sync: false
+      - key: SECONDARY_LLM_BASE_URL
+        sync: false
+      - key: SECONDARY_LLM_API_KEY
+        sync: false
+      - key: SECONDARY_LLM_MODEL
+        sync: false
+      - key: LLM_TIMEOUT_SECONDS
+        sync: false
+      - key: SECONDARY_LLM_TIMEOUT_SECONDS
+        sync: false
+      - key: SECONDARY_LLM_REASONING_EFFORT
+        sync: false
+      - key: SECONDARY_LLM_MAX_TOKENS
+        sync: false
+      - key: LLM_CACHE_DISABLED
+        sync: false
+      - key: MAX_MODEL_CALLS_PER_DAY
+        sync: false
+      - key: LLM_PROVIDER_ORDER
+        sync: false
+      - key: LLM_TOTAL_BUDGET_SECONDS
+        sync: false
+      - key: PROVIDER_COOLDOWN_SECONDS
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PARSE_CALLS_PER_USER_PER_DAY
+        sync: false
+      - key: ASK_CALLS_PER_USER_PER_DAY
+        sync: false
+      - key: USE_GEOCODING
+        sync: false
+      - key: USE_OSRM
+        sync: false
+      - key: TRUST_PROXY
+        sync: false
+      - key: RATE_LIMIT_REGISTER_PER_HOUR
+        sync: false
+      - key: RATE_LIMIT_LOGIN_PER_HOUR
+        sync: false
+      - key: RATE_LIMIT_PLAN_PER_HOUR
+        sync: false
+      - key: RATE_LIMIT_TEXT_PER_HOUR
+        sync: false

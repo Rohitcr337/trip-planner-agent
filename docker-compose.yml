@@ -2,9 +2,10 @@ services:
   app:
     build: .
     ports:
-      - "8000:8000"
+      - "${PORT:-8000}:${PORT:-8000}"
     environment:
       DEMO_MODE: "${DEMO_MODE:-1}"
+      PORT: "${PORT:-8000}"
     env_file:
       - path: .env
         required: false
