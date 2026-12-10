@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date as Date
 from typing import Any, Literal
 
@@ -19,6 +20,40 @@ STOP_KINDS = {"see": "sight", "do": "activity", "eat": "food", "drink": "food"}
 def kind_from_section(section: str | None) -> str | None:
     heading = clean_text(str(section or "").split(" > ")[-1]).casefold()
     return STOP_KINDS.get(heading)
+
+
+FOOD_KIND_WORDS = (
+    "restaurant", "restaurants", "cafe", "cafes", "café", "thali", "dhaba",
+    "sweets", "sweet", "bakery", "food", "dining", "cuisine", "meal",
+)
+SIGHT_KIND_WORDS = (
+    "fort", "palace", "temple", "museum", "beach", "garden", "lake", "park",
+    "monument", "church", "cathedral", "square", "street", "village", "hill",
+    "island", "waterfall", "sanctuary", "mahal", "haveli", "mandir", "mosque",
+    "dargah", "stupa", "ghat", "tower", "observatory", "mantar", "ruins",
+    "archaeological", "aquarium", "zoo", "memorial",
+)
+ACTIVITY_KIND_WORDS = (
+    "trek", "hike", "walk", "cruise", "safari", "tour", "workshop", "class",
+    "market", "bazaar", "shopping", "mall", "nightlife", "club", "diving",
+    "snorkeling", "surfing", "kitesurfing", "jet ski", "boat", "ferry",
+    "yoga", "dance", "music", "festival", "fair",
+)
+
+
+def kind_from_name(text: str | None) -> str | None:
+    """Infer a stop kind from a small named word list when sections do not help."""
+    searchable = str(text or "").casefold()
+    if not searchable:
+        return None
+    for words, kind in (
+        (FOOD_KIND_WORDS, "food"),
+        (SIGHT_KIND_WORDS, "sight"),
+        (ACTIVITY_KIND_WORDS, "activity"),
+    ):
+        if any(re.search(rf"\b{re.escape(word)}\b", searchable) for word in words):
+            return kind
+    return None
 
 
 class Source(BaseModel):

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from backend.app.text import clean_text
-from backend.app.itinerary import kind_from_section
+from backend.app.itinerary import kind_from_name, kind_from_section
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS
 from backend.app.costs import estimate_stop_cost
 from backend.app.candidate_rules import (
@@ -255,6 +255,105 @@ def _item_kind(item: dict[str, Any], interests: list[str]) -> str | None:
     return section_kind
 
 
+def _sentence_containing(text: str, name: str) -> str:
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+        if name.casefold() in sentence.casefold():
+            return _clean_excerpt(sentence)
+    return ""
+
+
+def _name_snippet(text: str, name: str) -> str:
+    """Return a short window around a place name inside a longer passage."""
+    folded = text.casefold()
+    index = folded.find(name.casefold())
+    if index < 0:
+        return _clean_excerpt(text)
+    start = max(0, index - 100)
+    end = min(len(text), index + len(name) + 100)
+    while start > 0 and not text[start].isspace():
+        start -= 1
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    return _clean_excerpt(text[start:end])
+
+
+def _named_place_candidates(
+    all_passages: list[dict[str, Any]],
+    city: str,
+    passage_ids: dict[tuple[str, str, str, str], int],
+    seen_names: set[str],
+    *,
+    include_food: bool,
+    shop_filter: bool,
+) -> list[dict[str, Any]]:
+    """Add named places from non-itemized passages so small pools can use candidates."""
+    extra: list[dict[str, Any]] = []
+    for passage in all_passages:
+        section = clean_text(str(passage.get("section") or "").split(" > ")[-1])
+        section_kind = kind_from_section(section)
+        if section_kind == "food" and not include_food:
+            continue
+        text = clean_text(str(passage.get("text") or ""))
+        found: list[str] = []
+        for match in _BOLD.finditer(text):
+            value = next(group for group in match.groups() if group is not None)
+            name = _valid_name(value, city)
+            if name:
+                found.append(name)
+        for match in _PLACE_SUFFIX.finditer(text):
+            name = _valid_name(match.group(1), city)
+            if name:
+                found.append(name)
+        for match in _CONTEXT_PLACE.finditer(text):
+            name = _valid_name(match.group(1), city)
+            if name and _area_from_passage(name, city) == city:
+                found.append(name)
+        for name in dict.fromkeys(found):
+            if _skip_item(name, text):
+                continue
+            description = _name_snippet(text, name) or _clean_excerpt(text)
+            kind = section_kind or kind_from_name(f"{name} {description}")
+            if kind is None or (kind == "food" and not include_food):
+                continue
+            name_key = _normalise_place_name(name)
+            if not name_key or name_key in seen_names:
+                continue
+            if shop_filter and any(
+                phrase in name_key for phrase in EXCLUDE_NAME_WORDS
+            ):
+                continue
+            excerpt, candidate_passage = _candidate_excerpt(
+                {"name": name, "description": description, "passage": passage},
+                all_passages,
+            )
+            candidate_passage = candidate_passage or passage
+            key = (
+                str(candidate_passage.get("source_name") or ""),
+                str(candidate_passage.get("source_url") or ""),
+                str(candidate_passage.get("section") or ""),
+                str(candidate_passage.get("text") or ""),
+            )
+            passage_id = passage_ids.get(key)
+            if passage_id is None:
+                continue
+            extra.append({
+                "id": 0,
+                "name": name,
+                "kind": kind,
+                "description": excerpt or description,
+                "excerpt": excerpt,
+                "area": _area_from_passage(excerpt or description, city),
+                "passage_id": passage_id,
+                "source": {
+                    "source_name": str(candidate_passage.get("source_name") or ""),
+                    "source_url": str(candidate_passage.get("source_url") or ""),
+                    "section": str(candidate_passage.get("section") or ""),
+                },
+            })
+            seen_names.add(name_key)
+    return extra
+
+
 def build_candidate_pool(
     interest_passages: list[dict[str, Any]],
     baseline_passages: list[dict[str, Any]],
@@ -356,6 +455,11 @@ def build_candidate_pool(
         }
         result.append(candidate)
         seen_names.add(name_key)
+
+    result.extend(_named_place_candidates(
+        all_passages, city, passage_ids, seen_names,
+        include_food=include_food, shop_filter=shop_filter,
+    ))
 
     def prompt_candidate_size(candidate: dict[str, Any]) -> int:
         serialized = json.dumps(

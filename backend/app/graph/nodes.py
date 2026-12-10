@@ -22,7 +22,8 @@ from backend.app.fake_model import (
 )
 from backend.app.graph.state import TripState
 from backend.app.itinerary import (
-    Itinerary, Source, build_draft_prompt, kind_from_section, MIN_CANDIDATES,
+    Itinerary, Source, build_draft_prompt, kind_from_name, kind_from_section,
+    MIN_CANDIDATES,
 )
 from backend.app.llm import (
     ModelUnavailableError,
@@ -38,7 +39,7 @@ from backend.app.llm import (
 from backend.app.query_expansions import expand_query
 from backend.app.retrieve import (
     INDEX_DIR, IndexMissingError, retrieve, retrieve_activity_passages,
-    retrieve_baseline_passages,
+    retrieve_baseline_passages, retrieve_candidate_passages,
 )
 from backend.app.schemas import TripRequest
 from backend.app.text import clean_text
@@ -307,8 +308,10 @@ def retrieve_node(state: TripState) -> TripState:
                 seen.add(key)
                 passages.append(passage)
         fake_model.set_passages(passages, primary_count=primary_passage_count)
+    candidate_passages = retrieve_candidate_passages(destination)
     candidates = build_candidate_pool(
-        interest_passages, baseline_passages, passages, destination, interests
+        interest_passages, baseline_passages,
+        passages + candidate_passages, destination, interests
     )
     if fake_model is not None:
         fake_model.set_candidates(candidates)
@@ -662,6 +665,11 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 if type(candidate_id) is not int or candidate_id not in candidates_by_id:
                     continue
                 candidate = candidates_by_id[candidate_id]
+                candidate_kind = candidate.get("kind") or kind_from_name(
+                    f"{candidate.get('name', '')} {candidate.get('description', '')} {candidate.get('excerpt', '')}"
+                )
+                if candidate_kind not in DURATION_MINUTES_BY_KIND:
+                    continue
                 excerpt = _clean_excerpt(str(candidate.get("excerpt", "")), MAX_EXCERPT_CHARS)
                 excerpt_key = re.sub(r"[^a-z0-9]+", " ", excerpt.casefold()).strip()
                 duplicate_reason = None
@@ -688,15 +696,15 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                     "name": candidate["name"],
                     "candidate_id": candidate_id,
                     "area": candidate["area"],
-                    "kind": candidate["kind"],
+                    "kind": candidate_kind,
                     "outdoor": outdoor,
                     "passage_ids": [passage_id],
                     "notes": notes.strip(),
                     "time_slot": TIME_SLOTS_BY_POSITION[
                         min(len(completed_stops), len(TIME_SLOTS_BY_POSITION) - 1)
                     ],
-                    "duration_minutes": DURATION_MINUTES_BY_KIND[candidate["kind"]],
-                    "est_cost_inr": estimate_stop_cost(candidate["kind"], costs),
+                    "duration_minutes": DURATION_MINUTES_BY_KIND[candidate_kind],
+                    "est_cost_inr": estimate_stop_cost(candidate_kind, costs),
                     "sources": [Source.model_validate(candidate["source"]).model_dump()],
                     "unverified": False,
                     "excerpt": excerpt,
@@ -741,10 +749,15 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                             key=lambda item: _support_score(name, str(item[1].get("text", ""))),
                         )
                         valid_ids = [best_id]
-            resolved_kind = (
+            support_text = str(passages[valid_ids[0] - 1].get("text", "")) if valid_ids else ""
+            section_kind = (
                 kind_from_section(passages[valid_ids[0] - 1].get("section"))
-                if valid_ids else kind
+                if valid_ids else None
             )
+            if state.get("fake_model") is None:
+                resolved_kind = section_kind or kind_from_name(f"{name} {support_text}")
+            else:
+                resolved_kind = section_kind or kind or kind_from_name(f"{name} {support_text}")
             offline_candidate_id = raw_stop.get("candidate_id")
             if state.get("fake_model") is None or type(offline_candidate_id) is not int or not any(
                 candidate.get("id") == offline_candidate_id and candidate.get("name") == name
@@ -783,7 +796,10 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 "lat": None,
                 "lon": None,
             }
-            completed_stop["unverified"] = not completed_stop["sources"]
+            completed_stop["unverified"] = (
+                not completed_stop["sources"]
+                or (state.get("fake_model") is None and resolved_kind is None)
+            )
             completed_stops.append(completed_stop)
         day_value = raw_day.get("day", day_index)
         if isinstance(day_value, bool) or not isinstance(day_value, int) or day_value <= 0:

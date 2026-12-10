@@ -195,6 +195,54 @@ def test_rules_and_llm_planners_share_the_graph_with_only_rules_getting_fake_mod
     assert states[0]["request"] == states[1]["request"]
 
 
+def test_llm_eval_path_uses_candidate_mode_and_records_candidate_ids():
+    passage = {"text": "Amber Fort is a historic fort.", "section": "See",
+               "source_name": "Guide", "source_url": "https://example.test/guide"}
+    costs = {"complete": True, "meal_budget": 100, "meal_mid": 100,
+             "local_transport_per_day": 50, "typical_entry_fee_low": 10,
+             "typical_entry_fee_high": 20, "stay_budget_per_night": 500,
+             "stay_mid_per_night": 500}
+    candidates = [
+        {"id": index, "name": f"Candidate {index}", "kind": "sight" if index < 3 else "activity",
+         "description": f"Candidate {index} has a distinct visitor description.",
+         "excerpt": f"Candidate {index} has a distinct visitor description.",
+         "area": "Jaipur", "passage_id": 1,
+         "source": {"source_name": "Guide", "source_url": "https://example.test/guide", "section": "See"}}
+        for index in range(1, 7)
+    ]
+    answer = json.dumps({"days": [{"day": 1, "stops": [
+        {"candidate_id": 1, "outdoor": False, "notes": "Note."},
+        {"candidate_id": 2, "outdoor": True, "notes": "Note."},
+        {"candidate_id": 3, "outdoor": None, "notes": "Note."},
+    ]}], "assumptions": []})
+    prompts = []
+
+    def fake_ask(prompt, **kwargs):
+        prompts.append(prompt)
+        return answer
+
+    spec = {"id": "candidate-eval", "destination": "Jaipur", "days": 1,
+            "budget": 100000, "interests": ["history"], "style": "relaxed"}
+    with patch("backend.app.graph.nodes.retrieve", return_value=[passage]), \
+         patch("backend.app.graph.nodes.retrieve_baseline_passages", return_value=[]), \
+         patch("backend.app.graph.nodes.retrieve_candidate_passages", return_value=[]), \
+         patch("backend.app.graph.nodes.build_candidate_pool", return_value=candidates), \
+         patch("backend.app.graph.nodes.load_costs", return_value=costs), \
+         patch("backend.app.graph.nodes.get_weather", return_value={"available": False, "reason": "No start date", "days": []}), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("backend.app.graph.nodes.ask", side_effect=fake_ask), \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        state, _ = eval_trips._plan_one(spec, False, False)
+
+    assert state["draft"]["days"][0]["stops"]
+    assert all(stop.get("candidate_id") in {1, 2, 3} for stop in state["draft"]["days"][0]["stops"])
+    assert all(stop.get("kind") for stop in state["draft"]["days"][0]["stops"])
+    assert "Numbered place candidates:" in prompts[0]
+    row = eval_trips._record(spec, state, 0.1, 1, "llm")
+    assert row["candidate_stop_rate"] == 1.0
+    assert row["candidate_ids"] == [1, 2, 3]
+
+
 def test_no_draft_status_records_cause_and_pass_rates_exclude_it():
     state = _state()
     state["draft"] = None

@@ -265,6 +265,7 @@ def _record(
         "unsupported_stops": sum(bool(stop.get("unverified")) for stop in stops),
         "unsupported_stop_rate": sum(bool(stop.get("unverified")) for stop in stops) / len(stops) if stops else 0.0,
         "candidate_stops": sum(stop.get("candidate_id") is not None for stop in stops),
+        "candidate_ids": [stop.get("candidate_id") for stop in stops],
         "candidate_stop_rate": sum(stop.get("candidate_id") is not None for stop in stops) / len(stops) if stops else 0.0,
         "duplicate_stops": duplicate_count,
         "stops_without_kind": sum(not stop.get("kind") for stop in stops),
