@@ -60,8 +60,19 @@ describe("streamPlan", () => {
     expect(onEvent).toHaveBeenCalledWith({ type: "step", data });
   });
 
-  it("reports a friendly daily limit message for HTTP 429", async () => {
-    mockFetch(new Response(JSON.stringify({ detail: "Daily model call limit reached. Try again tomorrow." }), { status: 429 }));
+  it("reports the backend's retry hint for HTTP 429", async () => {
+    const detail = "Too many requests. Please try again in about 30 minutes.";
+    mockFetch(new Response(JSON.stringify({ detail }), { status: 429 }));
+    const onEvent = vi.fn();
+    await streamPlan(request, onEvent);
+    expect(onEvent).toHaveBeenCalledWith({
+      type: "error",
+      data: { code: "quota_reached", message: detail, retryable: false },
+    });
+  });
+
+  it("falls back to the daily limit message for a bare HTTP 429", async () => {
+    mockFetch(new Response(null, { status: 429 }));
     const onEvent = vi.fn();
     await streamPlan(request, onEvent);
     expect(onEvent).toHaveBeenCalledWith({

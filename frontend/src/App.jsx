@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { streamPlan } from "./api.js";
+import { fetchOptions, streamPlan } from "./api.js";
 import AuthProvider, { useAuth } from "./components/AuthProvider.jsx";
 import Header from "./components/Header.jsx";
 import Footer from "./components/Footer.jsx";
@@ -216,6 +216,27 @@ function Planner() {
   );
 }
 
+function DemoNotice() {
+  const [demoMode, setDemoMode] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    fetchOptions({ signal: controller.signal }).then((outcome) => {
+      if (active && outcome?.ok) setDemoMode(outcome.options?.demo_mode === true);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+  if (!demoMode) return null;
+  return (
+    <p className="border-b border-border bg-surface-muted px-4 py-2 text-center text-small text-text-muted">
+      Public preview: sample plans. Accounts and saved trips may be reset.
+    </p>
+  );
+}
+
 function AppShell() {
   const { user, authReady, openSignIn, signOut } = useAuth();
   const [route, setRoute] = useState(() => window.location.hash || window.location.pathname);
@@ -246,6 +267,7 @@ function AppShell() {
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
       <Header onSwitchAccount={switchAccount} showSignIn={!showEntry} />
+      {(homeRoute || tripMatch) && <DemoNotice />}
       <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6">
         {showEntry ? (
           <EntryScreen

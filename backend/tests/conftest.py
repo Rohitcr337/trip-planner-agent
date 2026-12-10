@@ -54,8 +54,9 @@ def isolate_local_application_data(tmp_path, monkeypatch, request):
     monkeypatch.setenv("DATABASE_PATH", str(database_path))
 
     # Import lazily above is safe: the dotenv-disable flag is already set.
-    from backend.app import tools, llm, quota
+    from backend.app import tools, llm, quota, http_guard
 
+    http_guard.reset_rate_limiter()
     monkeypatch.setattr(tools, "CACHE_DIR", isolated_cache)
     monkeypatch.setattr(quota, "CACHE_DIR", isolated_cache)
     monkeypatch.setattr(llm, "_CACHE_DIR", str(isolated_cache / "responses"))

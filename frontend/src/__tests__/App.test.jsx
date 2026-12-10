@@ -31,6 +31,20 @@ describe("App", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("shows the public preview notice under the header in demo mode", async () => {
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
+    render(<App />);
+    const notice = await screen.findByText("Public preview: sample plans. Accounts and saved trips may be reset.");
+    const header = document.querySelector("header");
+    expect(header.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("does not show the public preview notice outside demo mode", async () => {
+    render(<App />);
+    await screen.findByRole("combobox", { name: "Destination" });
+    expect(screen.queryByText("Public preview: sample plans. Accounts and saved trips may be reset.")).toBeNull();
+  });
+
   it("shows a streamed error message and can retry", async () => {
     streamPlan.mockImplementationOnce(async (_request, onEvent) => {
       onEvent({ type: "error", data: { message: "Planning failed. Please retry." } });

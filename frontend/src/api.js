@@ -26,7 +26,10 @@ function isAbort(error) {
 }
 
 function statusMessage(status, body) {
-  if (status === 429) return MESSAGES.dailyLimit;
+  if (status === 429) {
+    if (typeof body?.detail === "string" && body.detail) return body.detail;
+    return MESSAGES.dailyLimit;
+  }
   if (status === 422 && Array.isArray(body?.detail)) {
     const details = body.detail.map((item) => item?.msg).filter(Boolean);
     if (details.length) return `Some trip details were not accepted: ${details.join("; ")}.`;
@@ -142,14 +145,15 @@ export async function streamPlan(request, onEvent, { signal } = {}) {
     return fail(SESSION_ENDED);
   }
   if (!response.ok) {
+    const data = await readJson(response);
     if (response.status === 429) {
       return fail({
         code: "quota_reached",
-        message: MESSAGES.dailyLimit,
+        message: statusMessage(response.status, data),
         retryable: false,
       });
     }
-    return fail(statusMessage(response.status, await readJson(response)));
+    return fail(statusMessage(response.status, data));
   }
   if (!response.body) return fail(MESSAGES.badResponse);
 

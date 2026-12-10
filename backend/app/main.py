@@ -42,6 +42,7 @@ from backend.app.guide_qa import (
     ASK_MIN_SCORE, ASK_TOP_K, AskBody, ask_prompt, build_citations,
     cache_ask, cached_ask, extractive_answer, verify_model_answer,
 )
+from backend.app.http_guard import RequestGuardMiddleware
 from backend.app.schemas import TripRequest
 from backend.app.tools import CITY_COORDS
 from backend.app.query_expansions import INTEREST_SUGGESTIONS
@@ -76,6 +77,8 @@ def get_cors_origins() -> list[str]:
         return list(DEFAULT_CORS_ORIGINS)
     return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
+
+app.add_middleware(RequestGuardMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
