@@ -16,6 +16,8 @@ The LLM planner runs the same planning graph, itinerary validation and checks. I
 
 Each planner writes a separate result file. When results for both planners exist, the command prints a side-by-side summary over only the trips that both planners drafted, says how many those are, and marks a winner only when the difference exceeds a clarity threshold. LLM results can be partial when the daily cap stops a run; rerunning resumes the saved evaluation.
 
+A run's summary, its "N of M" counts and its "evaluation not meaningful" verdict cover only the trips selected by that run (`--only`, `--max-trips`, or all trips). Rows saved for other trip ids stay in the file but are never counted, and the report says how many saved rows were left out. Every saved row records a code stamp: the short git commit hash plus a hash of the provider order, model names and retrieval flags. `--resume` reuses only saved rows with a matching stamp that got a draft; rows from older code are re-run with a notice, and `--fresh` ignores saved rows for the selected trips.
+
 ## Offline run
 
 | Measure | Result |
@@ -43,11 +45,11 @@ The two deliberately tight budgets (Jaipur and Chennai) remained over budget aft
 
 Live evaluation is incomplete. `eval/results_llm_partial.json` is a partial retrieval run: it attempted the first 8 of 18 dataset trips, produced drafts for 7 and no draft for `jaipur-04` (the provider returned a draft with `assumptions` in the wrong shape), then stopped at the daily cap. The file is marked `complete: false` and `stopped_at_daily_cap: true`; `eval/results_llm.json` was not written.
 
-`eval/results_llm_no_retrieval_partial.json` has rows for all 18 ids without retrieval, but only 5 produced drafts. The other 13 rows are `no_draft`, almost all because the secondary provider returned HTTP 429 while the other provider was in cooldown. That file is also `complete: false`, and `eval/results_llm_no_retrieval.json` was not written.
+`eval/results_llm_no_retrieval_partial.json` has rows for all 18 ids from the older `--no-retrieval` flag, but only 5 produced drafts. That flag skipped query-based retrieval yet still supplied baseline and index-derived candidates, so it is a no-query-ranking ablation rather than the current true no-retrieval mode. The other 13 rows are `no_draft`, almost all because the secondary provider returned HTTP 429 while the other provider was in cooldown. That file is also `complete: false`, and `eval/results_llm_no_retrieval.json` was not written. The current `--no-retrieval` flag removes all guide material and has not been run live.
 
 The measures below use only rows that produced a draft; `no_draft` rows are excluded from pass rates.
 
-| Measure | Live with retrieval | Live without retrieval |
+| Measure | Live with retrieval | Live legacy no-query-ranking |
 |---|---:|---:|
 | Trips attempted | 8 of 18 | 18 of 18 |
 | Trips with a draft | 7 | 5 |
@@ -68,11 +70,11 @@ The measures below use only rows that produced a draft; `no_draft` rows are excl
 | Mean real model calls per drafted trip | 1.43 | 1.00 |
 | Provider-reported tokens | 21,251 total; usage on 5/7 drafted rows | 4,635 total; usage on 3/5 drafted rows |
 
-These are partial, small-sample provider-stability results, not a measurement of model quality. The retrieval run's lower check pass and higher unsupported rate come from a handful of trips; one slow revised trip (`jaipur-05`, 4 calls, about 92.7 seconds and 11,523 tokens) dominates time and tokens. The no-retrieval run's perfect drafted-trip checks are not evidence that retrieval is unnecessary: most of its trips never reached a draft, only five trips are in the drafted set, costs are table estimates, and unsupported-stop checks depend on retrieved text. Provider-reported token totals only include rows that returned a usage object; cached responses and rows without usage report no fresh tokens.
+These are partial, small-sample provider-stability results, not a measurement of model quality. The retrieval run's lower check pass and higher unsupported rate come from a handful of trips; one slow revised trip (`jaipur-05`, 4 calls, about 92.7 seconds and 11,523 tokens) dominates time and tokens. The legacy no-query-ranking run's perfect drafted-trip checks are not evidence that retrieval is unnecessary: most of its trips never reached a draft, only five trips are in the drafted set, baseline candidates still reached the model (12.5% of stops used named candidates and 0% were unverified), costs are table estimates, and unsupported-stop checks depend on retrieved text. Provider-reported token totals only include rows that returned a usage object; cached responses and rows without usage report no fresh tokens.
 
 ### Paired retrieval vs no-retrieval coverage
 
-Both files share the eight trip ids attempted by the retrieval run. Only `jaipur-01`, `jaipur-02` and `jaipur-03` produced drafts in both runs, so the paired evidence is extremely thin. The paired table printed by the command now lists only trips that drafted in both runs; the recorded table below is a coverage view over the shared attempted ids, not a completed comparison, and `no draft` rows are shown for coverage and are not counted as passes.
+Both files share the eight trip ids attempted by the retrieval run. Only `jaipur-01`, `jaipur-02` and `jaipur-03` produced drafts in both runs, so the paired evidence is extremely thin. The "without" side is the legacy no-query-ranking ablation, not the current true no-retrieval mode. The paired table printed by the command now lists only trips that drafted in both runs; the recorded table below is a coverage view over the shared attempted ids, not a completed comparison, and `no draft` rows are shown for coverage and are not counted as passes.
 
 | Trip | Retrieval result | No-retrieval result | Checks with | Checks without | Unsupported with | Unsupported without | Tokens with | Tokens without |
 |---|---|---|---|---|---:|---:|---:|---:|
@@ -92,15 +94,16 @@ Both files share the eight trip ids attempted by the retrieval run. Only `jaipur
 - **Duplicates:** Repeated normalized stop names within one itinerary. Different places with similar names may be grouped together.
 - **Stops without kind:** Stops missing the sight, activity or food label. This checks output completeness, not whether the label is culturally correct.
 - **Interest coverage:** Share of requested interest categories for which at least one stop's name, kind or excerpt matches `INTEREST_LEXICON`. It is a word match and does not understand synonyms or measure traveler satisfaction.
-- **Distinct areas per day:** Number of different non-empty area labels for each day, excluding the destination city name when it is only the fallback label. Fewer can mean less backtracking, but labels may be broad and the count does not measure road distance or conditions.
+- **Real-area coverage:** Share of stops whose area is a real place label, not blank and not just the destination city name. It is reported before any area comparison because a planner that labels most stops with the city name would otherwise look artificially varied or compressed.
+- **Distinct real areas per day:** Number of different real area labels for each day. Fewer can mean less backtracking, but labels may be broad and the count does not measure road distance or conditions. The planner comparison does not mark an area winner unless both planners have at least 80% real-area coverage.
 - **Estimate against budget:** Estimated trip cost divided by requested budget, shown with the budget check. These are table-based estimates, not live prices; a ratio under one does not guarantee actual spending.
 - **Seconds and real calls:** Elapsed planning time and counted provider calls. Local hardware and file access affect time; rules mode should make zero model calls.
 
-The comparison table reports aggregate values for the trips drafted by both planners and prints that shared count. “Clearly better” is only marked when the difference exceeds its threshold. Distinct areas exclude the city-name fallback, and interest coverage uses the same word list the rules planner ranks with, so that metric is biased toward rules. The comparison does not choose a winner by estimate/budget ratio because a smaller estimate does not necessarily mean a better trip. The two planners are not traveler-rated; use the blind review sheet scripts for a separate preference check.
+The comparison table reports aggregate values for the trips drafted by both planners and prints that shared count. “Clearly better” is only marked when the difference exceeds its threshold. Real-area coverage is printed first, and no area winner is marked when either planner has fewer than 80% of stops with a real area. Interest coverage uses the same word list the rules planner ranks with, so that metric is biased toward rules. The comparison does not choose a winner by estimate/budget ratio because a smaller estimate does not necessarily mean a better trip. The two planners are not traveler-rated; use the blind review sheet scripts for a separate preference check.
 
 ## Running other modes
 
-Use `--no-retrieval` to run the same trips without guide passages. It writes a separate `results_<planner>_no_retrieval.json` file. LLM evaluation uses the configured model provider and global daily call cap:
+Use `--no-retrieval` to remove all guide material: no retrieved passages and no baseline or other index-derived candidates, so stops are free text and unverified without sources. It writes `results_<planner>_no_retrieval.json`. Use `--no-query-ranking` for the weaker ablation that skips query-based retrieval but keeps baseline guide candidates; it writes `results_<planner>_no_query_ranking.json`. LLM evaluation uses the configured model provider and global daily call cap:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.eval_trips --planner llm --live
@@ -117,7 +120,7 @@ Live runs share a free-tier allowance, so the command accepts a few controls tha
 - `--max-trips N` evaluates at most `N` trips from the dataset.
 - `--only id1,id2` evaluates just those trip ids, in dataset order.
 - `--pause-seconds S` waits `S` seconds between trips (never after the last one). Set it to spread calls across a per-minute limit.
-- `--resume` (the default) skips trips that already have a draft in the saved results, so an interrupted run continues where it stopped. Pass `--no-resume` to re-run every selected trip from scratch.
+- `--resume` (the default) skips trips that already have a matching-stamp draft in the saved results, so an interrupted run continues where it stopped. Rows from older code are re-run with a notice, and `--fresh` ignores saved rows for the selected trips. Pass `--no-resume` to re-run every selected trip from scratch.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.eval_trips --planner llm --live --only jaipur-3day,goa-4day --pause-seconds 20
@@ -125,7 +128,7 @@ Live runs share a free-tier allowance, so the command accepts a few controls tha
 
 Every row records the provider-reported prompt and completion tokens for that trip (when the provider returns a usage object). The summary reports the total tokens used and the mean per drafted trip. In `--live` mode it also prints a planning estimate, `about X tokens per trip; Y trips fit in the daily token budget`, where `Y` is `DAILY_TOKEN_BUDGET` (a positive integer setting, default `200000`) divided by the mean. The estimate uses only what a run has actually measured; with few drafted trips it is rough, and a cached response reports no fresh tokens.
 
-When both a retrieval run and a `--no-retrieval` run exist for the same planner, the command adds a paired table over only the trips that drafted in both runs, showing each trip's checks, unsupported-stop rate and tokens with and without retrieval.
+When both a retrieval run and a true `--no-retrieval` run exist for the same planner, the command adds a paired table over only the trips that drafted in both runs, showing each trip's checks, unsupported-stop rate and tokens with and without guide material.
 
 The 18-trip dataset is small. A per-trip average from a handful of trips is easily skewed by one expensive plan, the paired table only covers ids present in both files, and a cached response reports no fresh tokens. Treat the numbers as a rough planning aid, not a measurement of model quality.
 
