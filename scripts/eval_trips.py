@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -42,7 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="Use the deterministic sample model (default).")
     mode.add_argument("--live", action="store_true", help="Use the configured model provider and daily quota.")
-    parser.add_argument("--no-retrieval", action="store_true", help="Run without retrieved guide passages.")
+    retrieval = parser.add_mutually_exclusive_group()
+    retrieval.add_argument("--no-retrieval", action="store_true", help="Remove all guide material: no passages or index-derived candidates.")
+    retrieval.add_argument("--no-query-ranking", action="store_true", help="Skip query-based retrieval but keep baseline guide candidates.")
+    parser.add_argument("--fresh", action="store_true", help="Re-run selected trips and ignore their saved rows.")
     parser.add_argument("--max-trips", type=int, default=None, metavar="N", help="Evaluate at most N trips.")
     parser.add_argument("--only", default=None, metavar="IDS", help="Comma-separated trip ids to evaluate.")
     parser.add_argument(
@@ -79,6 +85,38 @@ def _resolve_trip(spec: dict[str, Any], today=None) -> dict[str, Any]:
     return request
 
 
+_GIT_REVISION: str | None = None
+
+
+def _git_revision() -> str:
+    global _GIT_REVISION
+    if _GIT_REVISION is None:
+        try:
+            result = subprocess.run(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=PROJECT_ROOT,
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            _GIT_REVISION = result.stdout.strip() or "nogit"
+        except Exception:
+            _GIT_REVISION = "nogit"
+    return _GIT_REVISION
+
+
+def _code_stamp(no_retrieval: bool = False, no_query_ranking: bool = False) -> str:
+    settings = "|".join([
+        f"provider_order={os.getenv('LLM_PROVIDER_ORDER', 'primary,secondary')}",
+        f"primary_model={os.getenv('LLM_MODEL', 'gemini-1.5-flash')}",
+        f"secondary_model={os.getenv('SECONDARY_LLM_MODEL', '')}",
+        f"no_retrieval={int(no_retrieval)}",
+        f"no_query_ranking={int(no_query_ranking)}",
+    ])
+    return f"{_git_revision()}:{hashlib.sha256(settings.encode('utf-8')).hexdigest()[:12]}"
+
+
 def _status(row: dict[str, Any]) -> str:
     if row.get("status") in {"planned", "checks_failed", "no_draft", "model_failure", "error", "infeasible_budget"}:
         return row["status"]
@@ -87,15 +125,29 @@ def _status(row: dict[str, Any]) -> str:
     return "planned" if row.get("all_checks_passed") else "checks_failed"
 
 
-def _distinct_areas_per_day(days: list[dict[str, Any]], destination: Any) -> list[int]:
+def _area_metrics(
+    days: list[dict[str, Any]], destination: Any
+) -> tuple[list[int], int, int, float]:
     city = str(destination or "").casefold()
-    return [
-        len({
-            area for stop in day.get("stops", [])
-            if (area := str(stop.get("area") or "").casefold()) and area != city
-        })
-        for day in days
-    ]
+    distinct_per_day: list[int] = []
+    real_area_stops = 0
+    stop_count = 0
+    for day in days:
+        areas: set[str] = set()
+        for stop in day.get("stops", []):
+            stop_count += 1
+            area = str(stop.get("area") or "").casefold()
+            if area and area != city:
+                real_area_stops += 1
+                areas.add(area)
+        distinct_per_day.append(len(areas))
+    return distinct_per_day, real_area_stops, stop_count, (
+        real_area_stops / stop_count if stop_count else 0.0
+    )
+
+
+def _distinct_areas_per_day(days: list[dict[str, Any]], destination: Any) -> list[int]:
+    return _area_metrics(days, destination)[0]
 
 
 def _drafted(row: dict[str, Any]) -> bool:
@@ -116,6 +168,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         row.get("unsupported_stops", row["unverified_stops"]) for row in drafted
     )
     candidate_stops = sum(row.get("candidate_stops", 0) for row in drafted)
+    real_area_stops = sum(row.get("real_area_stops", 0) for row in drafted)
     duplicate_stops = sum(row.get("duplicate_stops", 0) for row in drafted)
     stops_without_kind = sum(row.get("stops_without_kind", 0) for row in drafted)
     stop_areas = [
@@ -143,6 +196,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "checks_passed_rate": sum(row.get("checks_passed_rate", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
         "all_checks_passed_rate": sum(bool(row.get("all_checks_passed")) for row in drafted) / drafted_count if drafted_count else 0.0,
         "interest_coverage": sum(row.get("interest_coverage", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "real_area_stop_rate": real_area_stops / stop_count if stop_count else 0.0,
         "mean_distinct_areas_per_day": sum(stop_areas) / len(stop_areas) if stop_areas else 0.0,
         "mean_estimate_budget_ratio": sum(budget_ratios) / len(budget_ratios) if budget_ratios else 0.0,
         "budget_pass_rate": sum(bool(row.get("checks", {}).get("budget")) for row in drafted) / drafted_count if drafted_count else 0.0,
@@ -156,7 +210,10 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
     }
 
 
-def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[dict[str, Any], float]:
+def _plan_one(
+    spec: dict[str, Any], offline: bool, no_retrieval: bool,
+    no_query_ranking: bool = False,
+) -> tuple[dict[str, Any], float]:
     request = _resolve_trip(spec)
     initial_state = {
         "user_input": {"raw": f"{request['days']} days in {request['destination']}"},
@@ -188,6 +245,13 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
             patch.object(nodes, "INDEX_DIR", Path(tempfile.gettempdir())),
             patch.object(nodes, "retrieve", return_value=[]),
             patch.object(nodes, "retrieve_activity_passages", return_value=[]),
+            patch.object(nodes, "retrieve_baseline_passages", return_value=[]),
+            patch.object(nodes, "retrieve_candidate_passages", return_value=[]),
+        ])
+    elif no_query_ranking:
+        patches.extend([
+            patch.object(nodes, "retrieve", return_value=[]),
+            patch.object(nodes, "retrieve_activity_passages", return_value=[]),
         ])
 
     started = time.perf_counter()
@@ -209,6 +273,7 @@ def _plan_one(spec: dict[str, Any], offline: bool, no_retrieval: bool) -> tuple[
 def _record(
     spec: dict[str, Any], state: dict[str, Any], seconds: float, calls: int,
     planner_name: str | None = None, tokens: dict[str, int] | None = None,
+    stamp: str | None = None,
 ) -> dict[str, Any]:
     checks = {item["name"]: bool(item["passed"]) for item in state.get("checks", [])}
     for name in REQUIRED_CHECKS:
@@ -233,7 +298,9 @@ def _record(
     request = state.get("request") or _resolve_trip(spec)
     costs = (state.get("live_data") or {}).get("costs") or {}
     breakdown = trip_cost_breakdown(draft, request, costs)
-    distinct_areas_per_day = _distinct_areas_per_day(days, request.get("destination"))
+    distinct_areas_per_day, real_area_stops, area_stop_count, real_area_stop_rate = _area_metrics(
+        days, request.get("destination")
+    )
     budget = request.get("budget")
     estimate = breakdown["estimate_inr"]
     infeasible = state.get("budget_infeasible") or {}
@@ -253,6 +320,7 @@ def _record(
     return {
         "id": spec["id"],
         "planner": planner_name or ("rules" if state.get("fake_model") is not None else "llm"),
+        "stamp": stamp,
         "destination": request.get("destination"),
         "request": {
             key: request.get(key)
@@ -280,6 +348,8 @@ def _record(
         "stops_without_kind": sum(not stop.get("kind") for stop in stops),
         "interest_coverage": trip_interest_coverage(request.get("interests", []), stops),
         "distinct_areas_per_day": distinct_areas_per_day,
+        "real_area_stops": real_area_stops,
+        "real_area_stop_rate": real_area_stop_rate if area_stop_count else 0.0,
         "stops_per_day": [len(day.get("stops", [])) for day in days],
         "estimate_inr": estimate,
         "budget_inr": budget,
@@ -292,12 +362,24 @@ def _record(
     }
 
 
-def _read_existing(path: Path, mode: str, no_retrieval: bool) -> list[dict[str, Any]]:
+def _payload_retrieval_flags(data: dict[str, Any]) -> tuple[bool, bool]:
+    no_retrieval = bool(data.get("no_retrieval"))
+    if "no_query_ranking" in data:
+        no_query_ranking = bool(data.get("no_query_ranking"))
+    else:
+        no_query_ranking = no_retrieval
+    return no_retrieval, no_query_ranking
+
+
+def _read_existing(
+    path: Path, mode: str, no_retrieval: bool, no_query_ranking: bool = False
+) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("mode") == mode and data.get("no_retrieval") == no_retrieval:
+        saved_no_retrieval, saved_no_query_ranking = _payload_retrieval_flags(data)
+        if data.get("mode") == mode and saved_no_retrieval == no_retrieval and saved_no_query_ranking == no_query_ranking:
             return [
                 row for row in data.get("results", [])
                 if _status(row) == "no_draft"
@@ -317,14 +399,24 @@ def _read_existing(path: Path, mode: str, no_retrieval: bool) -> list[dict[str, 
     return []
 
 
-def _save(path: Path, mode: str, no_retrieval: bool, results: list[dict[str, Any]], stopped: bool) -> None:
+def _save(
+    path: Path, mode: str, no_retrieval: bool, results: list[dict[str, Any]], stopped: bool,
+    *, no_query_ranking: bool = False, stamp: str | None = None,
+    selected_ids: set[str] | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    summary_rows = (
+        [row for row in results if row.get("id") in selected_ids]
+        if selected_ids is not None else results
+    )
     payload = {
         "mode": mode,
         "no_retrieval": no_retrieval,
+        "no_query_ranking": no_query_ranking,
+        "stamp": stamp,
         "complete": not stopped,
         "stopped_at_daily_cap": stopped,
-        "summary": summarize(results),
+        "summary": summarize(summary_rows),
         "results": results,
     }
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -349,27 +441,59 @@ def evaluate(
     mode: str,
     no_retrieval: bool,
     output_path: Path,
-    planner: Callable[[dict[str, Any], bool, bool], tuple[dict[str, Any], float]] = _plan_one,
+    planner: Callable[[dict[str, Any], bool, bool], tuple[dict[str, Any], float]] | None = None,
     quota_count: Callable[[], int] = get_model_call_count,
     planner_name: str | None = None,
     *,
     resume: bool = True,
+    fresh: bool = False,
+    no_query_ranking: bool = False,
     pause_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[list[dict[str, Any]], bool]:
     partial_path = _partial_path(output_path) if mode == "live" else output_path
-    if resume:
-        results = (
-            _merge_results(
-                _read_existing(output_path, mode, no_retrieval),
-                _read_existing(partial_path, mode, no_retrieval),
-            )
-            if partial_path != output_path
-            else _read_existing(output_path, mode, no_retrieval)
+    stamp = _code_stamp(no_retrieval=no_retrieval, no_query_ranking=no_query_ranking)
+    selected_ids = {trip["id"] for trip in trips}
+    saved_rows = (
+        _merge_results(
+            _read_existing(output_path, mode, no_retrieval, no_query_ranking),
+            _read_existing(partial_path, mode, no_retrieval, no_query_ranking),
         )
+        if mode == "live" and partial_path != output_path
+        else _read_existing(output_path, mode, no_retrieval, no_query_ranking)
+    )
+
+    keep_ids: set[str] = set()
+    stale_count = 0
+    ignored_selected = 0
+    if fresh or not resume:
+        ignored_selected = sum(row.get("id") in selected_ids for row in saved_rows)
+        keep_ids = {row.get("id") for row in saved_rows if row.get("id") not in selected_ids}
+        if fresh and ignored_selected:
+            print(f"Fresh run: ignored {ignored_selected} saved rows for selected trips.")
     else:
-        results = []
-    completed = {row["id"] for row in results if _status(row) != "no_draft"}
+        for row in saved_rows:
+            row_id = row.get("id")
+            if row_id not in selected_ids:
+                keep_ids.add(row_id)
+            elif row.get("stamp") == stamp:
+                keep_ids.add(row_id)
+            else:
+                stale_count += 1
+        if stale_count:
+            print(f"{stale_count} rows came from older code and were re-run")
+    results = [row for row in saved_rows if row.get("id") in keep_ids]
+    completed = {
+        row["id"] for row in results
+        if row.get("id") in selected_ids and row.get("stamp") == stamp and _drafted(row)
+    }
+
+    if planner is None:
+        def run_planner(spec, offline, retrieval_off):
+            return _plan_one(spec, offline, retrieval_off, no_query_ranking)
+    else:
+        run_planner = planner
+
     stopped_at_cap = False
     processed_this_run = 0
     call_cap = get_max_model_calls_per_day() if mode == "live" else 0
@@ -385,7 +509,7 @@ def evaluate(
         before = quota_count() if mode == "live" else 0
         before_tokens = llm.total_token_usage()
         try:
-            state, seconds = planner(trip, mode == "offline", no_retrieval)
+            state, seconds = run_planner(trip, mode == "offline", no_retrieval)
         except ModelCallLimitReached:
             stopped_at_cap = True
             break
@@ -408,33 +532,49 @@ def evaluate(
             trip, state, seconds, after - before,
             planner_name or ("rules" if mode == "offline" else "llm"),
             tokens=tokens,
+            stamp=stamp,
         )
         results = _merge_results(results, [row])
-        if _status(row) not in {"no_draft", "error", "model_failure"}:
+        if _drafted(row):
             completed.add(trip["id"])
-        _save(partial_path, mode, no_retrieval, results, stopped=False)
-    attempted = {row["id"] for row in results}
-    if any(trip["id"] not in attempted for trip in trips):
+        _save(
+            partial_path, mode, no_retrieval, results, stopped=False,
+            no_query_ranking=no_query_ranking, stamp=stamp, selected_ids=selected_ids,
+        )
+    attempted = {row["id"] for row in results if row.get("id") in selected_ids}
+    if selected_ids - attempted:
         stopped_at_cap = stopped_at_cap or mode == "live"
-    all_trips_drafted = (
-        len(completed) == len(trips)
-        and all(_status(row) not in {"no_draft", "infeasible_budget"} for row in results)
+    terminal_ids = {
+        row["id"] for row in results
+        if row.get("id") in selected_ids and _status(row) in {"planned", "checks_failed", "infeasible_budget"}
+    }
+    final_path = output_path if mode != "live" or terminal_ids == selected_ids else partial_path
+    _save(
+        final_path, mode, no_retrieval, results, stopped_at_cap,
+        no_query_ranking=no_query_ranking, stamp=stamp, selected_ids=selected_ids,
     )
-    final_path = output_path if mode != "live" or all_trips_drafted else partial_path
-    _save(final_path, mode, no_retrieval, results, stopped_at_cap)
     return results, stopped_at_cap
 
 
 def _print_report(
     results: list[dict[str, Any]], stopped: bool, *, mode: str = "offline",
-    total_trips: int | None = None,
+    total_trips: int | None = None, selected_ids: set[str] | None = None,
+    omitted_rows: int = 0, retrieval_note: str | None = None,
 ) -> None:
-    total = total_trips if total_trips is not None else len(results)
-    no_draft = sum(_status(row) == "no_draft" for row in results)
+    report_ids = set(selected_ids) if selected_ids is not None else {row.get("id") for row in results}
+    rows = [row for row in results if row.get("id") in report_ids]
+    row_ids = {row.get("id") for row in rows}
+    missing = len(report_ids - row_ids)
+    total = len(report_ids) if selected_ids is not None else (total_trips if total_trips is not None else len(rows))
+    no_draft = sum(_status(row) == "no_draft" for row in rows) + missing
+    if omitted_rows:
+        print(f"Saved rows left out of this report: {omitted_rows}")
+    if missing:
+        print(f"Selected trips without a saved row: {missing}")
     print(f"Trips without a draft: {no_draft} of {total}")
     print("| Trip | Planner | Status / cause | Checks | Revisions | Unresolved | Unsupported | Duplicates | No kind | Interest coverage | Areas/day | Estimate / budget (INR) | Seconds | Calls |")
     print("|---|---|---|---|---:|---|---:|---:|---:|---:|---|---:|---:|---:|")
-    for row in results:
+    for row in rows:
         checks = "/".join("PASS" if row.get("checks", {}).get(name, False) else "FAIL" for name in REQUIRED_CHECKS)
         unresolved = "; ".join(row["unresolved"]) or "-"
         status = _status(row)
@@ -450,8 +590,10 @@ def _print_report(
         areas = ",".join(map(str, row.get("distinct_areas_per_day", []))) or "-"
         interest = row.get("interest_coverage", 0.0)
         print(f"| {row['id']} | {row.get('planner', mode)} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {unsupported_rate:.1%} | {row.get('duplicate_stops', 0)} | {row.get('stops_without_kind', 0)} | {interest:.1%} | {areas} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
-    summary = summarize(results)
+    summary = summarize(rows)
     print("\nSummary")
+    if retrieval_note:
+        print(retrieval_note)
     print(f"Trips without a draft: {no_draft} of {total}")
     print(f"Infeasible budgets: {summary['infeasible_budget']}")
     print(f"Pass rates use drafted trips only: {summary['drafted_trips']} of {total}")
@@ -464,7 +606,8 @@ def _print_report(
     print(f"Duplicate stops: {summary['duplicate_stops']} ({summary['mean_duplicate_stops_per_plan']:.2f} per plan)")
     print(f"Stops without kind: {summary['stops_without_kind']} ({summary['stop_kind_missing_rate']:.1%})")
     print(f"Interest coverage: {summary['interest_coverage']:.1%}")
-    print(f"Mean distinct areas per day: {summary['mean_distinct_areas_per_day']:.2f}")
+    print(f"Stops with a real area: {summary['real_area_stop_rate']:.1%}")
+    print(f"Mean distinct real areas per day: {summary['mean_distinct_areas_per_day']:.2f}")
     print(f"Budget pass rate: {summary['budget_pass_rate']:.1%}")
     print(f"Mean estimate / budget ratio: {summary['mean_estimate_budget_ratio']:.2f}")
     print(f"Empty days: {summary['empty_days']}")
@@ -509,16 +652,18 @@ def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str,
     llm_shared = [row for row in llm_rows if row.get("id") in shared_ids]
 
     def normalized(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [
-            dict(
+        normalized_rows = []
+        for row in rows:
+            days = (row.get("plan") or {}).get("days") or []
+            destination = row.get("destination") or (row.get("request") or {}).get("destination")
+            distinct, real_stops, _, real_rate = _area_metrics(days, destination)
+            normalized_rows.append(dict(
                 row,
-                distinct_areas_per_day=_distinct_areas_per_day(
-                    (row.get("plan") or {}).get("days") or [],
-                    row.get("destination") or (row.get("request") or {}).get("destination"),
-                ),
-            )
-            for row in rows
-        ]
+                distinct_areas_per_day=distinct,
+                real_area_stops=real_stops,
+                real_area_stop_rate=real_rate,
+            ))
+        return normalized_rows
 
     rules = summarize(normalized(rules_shared))
     llm = summarize(normalized(llm_shared))
@@ -529,23 +674,33 @@ def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str,
         ("Duplicate stops per plan", "mean_duplicate_stops_per_plan", "lower", 0.1, "number"),
         ("Stops without kind", "stop_kind_missing_rate", "lower", 0.05, "percent"),
         ("Interest coverage", "interest_coverage", "higher", 0.05, "percent"),
-        ("Distinct areas per day", "mean_distinct_areas_per_day", "lower", 0.5, "number"),
+        ("Stops with a real area", "real_area_stop_rate", "higher", 0.05, "percent"),
+        ("Distinct real areas per day", "mean_distinct_areas_per_day", "lower", 0.5, "number"),
         ("Budget pass rate", "budget_pass_rate", "higher", 0.05, "percent"),
         ("Seconds per trip", "mean_seconds", "lower", 0.25, "number"),
         ("Real calls per trip", "mean_real_model_calls", "lower", 0.25, "number"),
     ]
+    area_gate = rules["real_area_stop_rate"] < 0.8 or llm["real_area_stop_rate"] < 0.8
     print(f"Shared drafted trips: {len(shared_ids)}")
     print("| Metric | rules | llm | Clearly better |")
     print("|---|---:|---:|---|")
     for label, key, direction, threshold, style in metrics:
         rules_value = rules.get(key, 0.0)
         llm_value = llm.get(key, 0.0)
-        winner = _comparison_winner(rules_value, llm_value, direction, threshold)
+        if key == "mean_distinct_areas_per_day" and area_gate:
+            winner = "unclear"
+        else:
+            winner = _comparison_winner(rules_value, llm_value, direction, threshold)
         render = (lambda value: f"{value:.1%}") if style == "percent" else (lambda value: f"{value:.2f}")
         print(f"| {label} | {render(rules_value)} | {render(llm_value)} | {winner} |")
     print("| Mean estimate / budget ratio | "
           f"{rules['mean_estimate_budget_ratio']:.2f} | {llm['mean_estimate_budget_ratio']:.2f} | unclear |")
-    print("Distinct areas exclude stops whose area is only the destination city name.")
+    if area_gate:
+        print(
+            "Area winner not marked: real-area coverage is below 80% for rules "
+            f"({rules['real_area_stop_rate']:.1%}) or llm ({llm['real_area_stop_rate']:.1%})."
+        )
+    print("Distinct real areas exclude stops whose area is missing or only the destination city name.")
     print("Interest coverage uses the same word list the rules planner ranks with, so it is biased toward rules.")
 
 
@@ -586,42 +741,69 @@ def main(argv: list[str] | None = None) -> int:
     if args.planner == "rules" and args.live:
         parser.error("--live requires --planner llm")
     mode = "live" if args.planner == "llm" else "offline"
-    suffix = f"_{args.planner}" + ("_no_retrieval" if args.no_retrieval else "") + ".json"
-    output_path = RESULTS_DIR / f"results{suffix}"
+    retrieval_suffix = (
+        "_no_retrieval" if args.no_retrieval
+        else "_no_query_ranking" if args.no_query_ranking else ""
+    )
+    output_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}.json"
     trips = json.loads(TRIPS_PATH.read_text(encoding="utf-8"))
     trips = select_trips(trips, args.only, args.max_trips)
+    selected_ids = {trip["id"] for trip in trips}
     if args.live:
         print("Live evaluation uses the configured model provider and daily quota.")
     results, stopped = evaluate(
         trips, mode, args.no_retrieval, output_path, planner_name=args.planner,
-        resume=args.resume, pause_seconds=args.pause_seconds,
+        resume=args.resume, fresh=args.fresh, no_query_ranking=args.no_query_ranking,
+        pause_seconds=args.pause_seconds,
     )
-    final_path = output_path if mode != "live" or all(_status(row) != "no_draft" for row in results) and len({row['id'] for row in results if _status(row) != 'no_draft'}) == len(trips) else _partial_path(output_path)
+    reported = [row for row in results if row.get("id") in selected_ids]
+    terminal_ids = {
+        row["id"] for row in reported
+        if _status(row) in {"planned", "checks_failed", "infeasible_budget"}
+    }
+    final_path = (
+        output_path if mode != "live" or terminal_ids == selected_ids
+        else _partial_path(output_path)
+    )
     print(f"Results saved to {final_path.relative_to(PROJECT_ROOT)}")
-    _print_report(results, stopped, mode=mode, total_trips=len(trips))
+    retrieval_note = (
+        "This run removed all guide material: no retrieved passages and no index-derived candidates; "
+        "stops are free text and unverified without sources."
+        if args.no_retrieval else
+        "This run skipped query-based retrieval but kept baseline guide candidates."
+        if args.no_query_ranking else None
+    )
+    _print_report(
+        reported, stopped, mode=mode, total_trips=len(trips),
+        selected_ids=selected_ids, omitted_rows=len(results) - len(reported),
+        retrieval_note=retrieval_note,
+    )
     other_name = "llm" if args.planner == "rules" else "rules"
     other_mode = "live" if other_name == "llm" else "offline"
-    other_path = RESULTS_DIR / (f"results_{other_name}" + ("_no_retrieval" if args.no_retrieval else "") + ".json")
+    other_path = RESULTS_DIR / f"results_{other_name}{retrieval_suffix}.json"
     if other_name == "llm":
         partial_other = _partial_path(other_path)
         other_path = partial_other if partial_other.exists() and not other_path.exists() else other_path
-    other_rows = _read_existing(other_path, other_mode, args.no_retrieval)
+    other_rows = _read_existing(other_path, other_mode, args.no_retrieval, args.no_query_ranking)
     if other_rows:
         if args.planner == "rules":
-            _print_comparison(results, other_rows)
+            _print_comparison(reported, other_rows)
         else:
-            _print_comparison(other_rows, results)
+            _print_comparison(other_rows, reported)
+    if args.no_query_ranking:
+        return 0
     paired_suffix = f"_{args.planner}" + ("" if args.no_retrieval else "_no_retrieval") + ".json"
     paired_path = RESULTS_DIR / f"results{paired_suffix}"
+    paired_flags = (not args.no_retrieval, False)
     paired_rows = _merge_results(
-        _read_existing(paired_path, mode, not args.no_retrieval),
-        _read_existing(_partial_path(paired_path), mode, not args.no_retrieval),
+        _read_existing(paired_path, mode, *paired_flags),
+        _read_existing(_partial_path(paired_path), mode, *paired_flags),
     )
     if paired_rows:
         if args.no_retrieval:
-            _print_paired_comparison(paired_rows, results)
+            _print_paired_comparison(paired_rows, reported)
         else:
-            _print_paired_comparison(results, paired_rows)
+            _print_paired_comparison(reported, paired_rows)
     return 0
 
 

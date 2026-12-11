@@ -1,4 +1,7 @@
 import json
+import tempfile
+from pathlib import Path
+
 import pytest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -59,6 +62,7 @@ def test_summary_metrics_use_completed_trip_values():
         "checks_passed_rate": 0.0,
         "all_checks_passed_rate": 1.0,
         "interest_coverage": 0.0,
+        "real_area_stop_rate": 0.0,
         "mean_distinct_areas_per_day": 0.0,
         "mean_estimate_budget_ratio": 0.0,
         "budget_pass_rate": 0.0,
@@ -571,4 +575,203 @@ def test_paired_comparison_lists_only_shared_trips(capsys):
     assert "| a |" in output and "| b |" in output
     assert "only-retrieval" not in output
     assert "only-no-retrieval" not in output
+
+
+def test_code_stamp_covers_git_and_settings(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER_ORDER", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("SECONDARY_LLM_MODEL", raising=False)
+    base = eval_trips._code_stamp()
+    assert ":" in base
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "secondary,primary")
+    assert eval_trips._code_stamp() != base
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "primary,secondary")
+    assert eval_trips._code_stamp(no_retrieval=True) != base
+
+
+def test_saved_rows_for_other_trips_are_preserved_but_not_reported(tmp_path, capsys):
+    path = tmp_path / "results_rules.json"
+    eval_trips.evaluate(
+        [{"id": "other"}, {"id": "a"}, {"id": "b"}], "offline", False, path,
+        planner=lambda trip, offline, no_retrieval: (_state(), 0.1), resume=False,
+    )
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert {row["id"] for row in saved["results"]} == {"other", "a", "b"}
+    assert all(row.get("stamp") for row in saved["results"])
+
+    eval_trips.evaluate(
+        [{"id": "a"}, {"id": "b"}], "offline", False, path,
+        planner=lambda trip, offline, no_retrieval: (_state(), 0.1),
+    )
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert {row["id"] for row in saved["results"]} == {"other", "a", "b"}
+    reported = [row for row in saved["results"] if row["id"] in {"a", "b"}]
+    eval_trips._print_report(
+        reported, False, mode="offline", total_trips=2,
+        selected_ids={"a", "b"}, omitted_rows=1,
+    )
+    output = capsys.readouterr().out
+    assert "Saved rows left out of this report: 1" in output
+    assert "Trips without a draft: 0 of 2" in output
+    assert "| other |" not in output
+
+
+def test_stale_stamp_rows_are_rerun_and_fresh_ignores_selected_rows(tmp_path, capsys, monkeypatch):
+    path = tmp_path / "results_rules.json"
+    trips = [{"id": "a"}]
+    eval_trips.evaluate(
+        trips, "offline", False, path,
+        planner=lambda trip, offline, no_retrieval: (_state(), 0.1), resume=False,
+    )
+    monkeypatch.setattr(eval_trips, "_code_stamp", lambda **kwargs: "newcode:000000000000")
+    calls = []
+    eval_trips.evaluate(
+        trips, "offline", False, path,
+        planner=lambda trip, offline, no_retrieval: (calls.append(trip["id"]) or (_state(), 0.1)),
+    )
+    assert calls == ["a"]
+    assert "1 rows came from older code and were re-run" in capsys.readouterr().out
+
+    calls.clear()
+    eval_trips.evaluate(
+        trips, "offline", False, path,
+        planner=lambda trip, offline, no_retrieval: (calls.append(trip["id"]) or (_state(), 0.1)),
+        fresh=True,
+    )
+    assert calls == ["a"]
+    assert "Fresh run: ignored 1 saved rows for selected trips." in capsys.readouterr().out
+
+
+def test_parser_supports_fresh_and_no_query_ranking():
+    parser = eval_trips.build_parser()
+    args = parser.parse_args(["--fresh", "--no-query-ranking"])
+    assert args.fresh is True
+    assert args.no_query_ranking is True
+    assert args.no_retrieval is False
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--no-retrieval", "--no-query-ranking"])
+
+
+def test_true_no_retrieval_sends_no_passages_or_candidates_to_prompt():
+    costs = {"complete": True, "meal_budget": 100, "meal_mid": 100,
+             "local_transport_per_day": 50, "typical_entry_fee_low": 10,
+             "typical_entry_fee_high": 20, "stay_budget_per_night": 500,
+             "stay_mid_per_night": 500}
+    answer = json.dumps({"days": [{"day": 1, "stops": [
+        {"name": "Hill Museum", "area": "Old Town", "kind": "sight", "outdoor": False, "notes": "Note."},
+    ]}], "assumptions": []})
+    prompts = []
+    pool_calls = []
+
+    def fake_ask(prompt, **kwargs):
+        prompts.append(prompt)
+        return answer
+
+    def fake_pool(*args, **kwargs):
+        pool_calls.append(args)
+        return []
+
+    spec = {"id": "bare", "destination": "Jaipur", "days": 1,
+            "budget": 100000, "interests": ["history"], "style": "relaxed"}
+    with patch("backend.app.graph.nodes.load_costs", return_value=costs), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("backend.app.graph.nodes.ask", side_effect=fake_ask), \
+         patch("backend.app.graph.nodes.build_candidate_pool", side_effect=fake_pool), \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        state, _ = eval_trips._plan_one(spec, False, True)
+
+    assert pool_calls and pool_calls[0][0] == [] and pool_calls[0][1] == [] and pool_calls[0][2] == []
+    assert state["passages"] == [] and state["candidates"] == []
+    assert "Numbered place candidates" not in prompts[0]
+    assert "Hill Museum" not in prompts[0]
+    stop = state["draft"]["days"][0]["stops"][0]
+    assert stop["unverified"] is True and stop["sources"] == []
+
+
+def test_no_query_ranking_keeps_baseline_candidates_but_skips_query_passages():
+    costs = {"complete": True, "meal_budget": 100, "meal_mid": 100,
+             "local_transport_per_day": 50, "typical_entry_fee_low": 10,
+             "typical_entry_fee_high": 20, "stay_budget_per_night": 500,
+             "stay_mid_per_night": 500}
+    baseline = {"text": "Baseline Fort text.", "section": "See",
+                "source_name": "Guide", "source_url": "https://example.test/guide", "score": 0.0}
+    candidate_passage = {"text": "Candidate Garden text.", "section": "See",
+                         "source_name": "Guide", "source_url": "https://example.test/guide", "score": 0.0}
+    candidates = [
+        {"id": index, "name": f"Baseline Place {index}", "kind": "sight",
+         "description": f"Baseline Place {index} description.", "excerpt": f"Baseline Place {index} excerpt.",
+         "area": "Jaipur", "passage_id": 1,
+         "source": {"source_name": "Guide", "source_url": "https://example.test/guide", "section": "See"}}
+        for index in range(1, 7)
+    ]
+    answer = json.dumps({"days": [{"day": 1, "stops": [
+        {"candidate_id": 1, "outdoor": False, "notes": "Note."},
+    ]}], "assumptions": []})
+    prompts = []
+    pool_calls = []
+
+    def fake_ask(prompt, **kwargs):
+        prompts.append(prompt)
+        return answer
+
+    def fake_pool(interest_passages, baseline_passages, all_passages, city, interests):
+        pool_calls.append((interest_passages, baseline_passages, all_passages))
+        return candidates
+
+    spec = {"id": "ranked-off", "destination": "Jaipur", "days": 1,
+            "budget": 100000, "interests": ["history"], "style": "relaxed"}
+    with patch("backend.app.graph.nodes.INDEX_DIR", Path(tempfile.gettempdir())), \
+         patch("backend.app.graph.nodes.retrieve_baseline_passages", return_value=[baseline]), \
+         patch("backend.app.graph.nodes.retrieve_candidate_passages", return_value=[candidate_passage]), \
+         patch("backend.app.graph.nodes.build_candidate_pool", side_effect=fake_pool), \
+         patch("backend.app.graph.nodes.load_costs", return_value=costs), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("backend.app.graph.nodes.ask", side_effect=fake_ask), \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        state, _ = eval_trips._plan_one(spec, False, False, True)
+
+    assert state["passages"] == [baseline]
+    assert pool_calls[0][0] == []
+    assert pool_calls[0][1] == [baseline]
+    assert pool_calls[0][2] == [baseline, candidate_passage]
+    assert "Numbered place candidates" in prompts[0]
+    assert "Baseline Place 1" in prompts[0]
+
+
+def test_record_reports_real_area_coverage():
+    state = _state(stops=[
+        {"name": "City fallback", "area": "Jaipur", "est_cost_inr": 1, "unverified": False},
+        {"name": "Real area", "area": "Amer", "est_cost_inr": 1, "unverified": False},
+        {"name": "Blank area", "area": "", "est_cost_inr": 1, "unverified": False},
+        {"name": "Case fallback", "area": "jaipur", "est_cost_inr": 1, "unverified": False},
+    ])
+    row = eval_trips._record({"id": "areas", **state["request"]}, state, 1.0, 0)
+    assert row["real_area_stops"] == 1
+    assert row["real_area_stop_rate"] == 0.25
+    assert row["distinct_areas_per_day"] == [1, 0]
+
+
+def test_area_winner_requires_80_percent_real_area_coverage(capsys):
+    def row(trip_id, areas):
+        return {
+            "id": trip_id, "status": "planned", "plan": {"days": [{"day": 1, "stops": [
+                {"name": f"Stop {index}", "area": area} for index, area in enumerate(areas)
+            ]}]},
+            "destination": "Jaipur", "all_checks_passed": True, "revisions": 0,
+            "unverified_stops": 0, "unsupported_stops": 0, "stops_per_day": [len(areas)],
+            "seconds": 1.0, "real_model_calls": 0, "checks": {"budget": True},
+            "checks_passed_rate": 1.0, "interest_coverage": 0.0,
+            "distinct_areas_per_day": [len(set(areas))], "estimate_budget_ratio": 0.5,
+            "duplicate_stops": 0, "stops_without_kind": 0,
+        }
+
+    eval_trips._print_comparison(
+        [row("trip", ["Amer", "Amer"])],
+        [row("trip", ["Jaipur", "Jaipur"])],
+    )
+    output = capsys.readouterr().out
+    assert "Stops with a real area" in output
+    assert "Distinct real areas per day" in output
+    assert "Area winner not marked" in output
+    assert "below 80%" in output
 
