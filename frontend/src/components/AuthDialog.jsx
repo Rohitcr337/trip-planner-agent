@@ -19,7 +19,7 @@ export function publicAuthError(result, email) {
   return "Could not sign in or create an account. Please try again.";
 }
 
-export default function AuthDialog({ open, notice = "", initialMode = "sign-in", onClose, onAuthenticated }) {
+export default function AuthDialog({ open, notice = "", demoMode = false, initialMode = "sign-in", onClose, onAuthenticated }) {
   const titleId = useId();
   const errorId = useId();
   const hintId = useId();
@@ -167,6 +167,11 @@ export default function AuthDialog({ open, notice = "", initialMode = "sign-in",
             {submitting ? (mode === "create" ? "Creating account..." : "Signing in...") : title}
           </button>
         </form>
+        {demoMode && (
+          <p className="mt-4 text-small text-text-muted">
+            Your email is used only to sign in; passwords are stored hashed.
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {mode === "create" ? (
             <button type="button" onClick={() => switchMode("sign-in")} className="min-h-11 rounded-control px-2 text-small font-semibold text-primary underline underline-offset-2">

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
 import { fetchMe, fetchOptions, loginAccount, logoutAccount, registerAccount, streamPlan } from "../api.js";
@@ -117,6 +117,20 @@ describe("account dialog", () => {
       expect(JSON.stringify(call)).not.toContain("kept-token");
     }
     expect(streamPlan).not.toHaveBeenCalled();
+  });
+
+  it("shows the demo account privacy line only in demo mode", async () => {
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Your email is used only to sign in; passwords are stored hashed.")).toBeTruthy();
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+
+    fetchOptions.mockResolvedValue({ ok: true, options });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Your email is used only to sign in; passwords are stored hashed.")).toBeNull();
+    });
   });
 
   it("traps focus and closes from the keyboard", async () => {

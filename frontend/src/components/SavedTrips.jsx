@@ -6,6 +6,7 @@ import CostSummary from "./CostSummary.jsx";
 import MapView from "./MapView.jsx";
 import ChecksPanel from "./ChecksPanel.jsx";
 import ItineraryTimeline from "./ItineraryTimeline.jsx";
+import SamplePlanBadge from "./SamplePlanBadge.jsx";
 
 function approvedDate(value) {
   if (!value) return "Approval date unavailable";
@@ -22,7 +23,10 @@ function tripEstimate(trip) {
 function TripCard({ trip, onOpen, onDelete }) {
   return (
     <article className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
-      <h2 className="text-h3"><a href={`#/trips/${trip.id}`} onClick={(event) => { event.preventDefault(); onOpen(trip.id); }} className="text-primary underline underline-offset-2">{trip.title}</a></h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-h3"><a href={`#/trips/${trip.id}`} onClick={(event) => { event.preventDefault(); onOpen(trip.id); }} className="text-primary underline underline-offset-2">{trip.title}</a></h2>
+        {trip.demo === true && <SamplePlanBadge />}
+      </div>
       <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-small text-text-muted">
         <div><dt className="inline">Approved </dt><dd className="inline">{approvedDate(trip.approved_at)}</dd></div>
         <div><dt className="inline">Estimate </dt><dd className="inline">{tripEstimate(trip)} against {formatInr(trip.request?.budget || 0)}</dd></div>
@@ -103,12 +107,21 @@ export default function SavedTrips({ tripId, navigate }) {
     <section className="mx-auto max-w-content py-8 lg:py-12">
       <a href="#/trips" onClick={(event) => { event.preventDefault(); navigate("#/trips"); }} className="text-small text-primary underline underline-offset-2">My trips</a>
       <h1 className="mt-3 text-display-phone text-text sm:text-display">{tripId ? trip?.title || "Saved trip" : "My trips"}</h1>
+      {user && !loading && !error && !tripId && trips.some((item) => item.demo === true) && (
+        <p className="mt-3 text-small text-text-muted">Sample plans from the public preview.</p>
+      )}
       {!user && <div className="mt-6 rounded-card bg-surface p-6 shadow-1"><p className="text-small">Sign in to view your saved trips.</p><button type="button" onClick={() => openSignIn()} className="mt-4 min-h-11 rounded-control bg-primary px-4 text-small font-semibold text-on-primary">Sign in</button></div>}
       {user && loading && <p role="status" aria-busy="true" className="mt-6 text-small text-text-muted">Loading saved trips…</p>}
       {user && !loading && error && <div className="mt-6 rounded-card bg-surface p-6"><p role="alert" className="text-small text-danger">{error}</p><button type="button" onClick={load} className="mt-4 min-h-11 rounded-control bg-primary px-4 text-small font-semibold text-on-primary">Retry</button></div>}
       {user && !loading && !error && !tripId && (trips.length ? <div className="mt-6 space-y-4">{trips.map((item) => <TripCard key={item.id} trip={item} onOpen={(id) => navigate(`#/trips/${id}`)} onDelete={(value) => { setDeleteError(""); setDeleting(value); }} />)}</div> : <p className="mt-6 rounded-card bg-surface p-6 text-small text-text-muted">No saved trips yet</p>)}
       {user && !loading && !error && tripId && trip && (
         <div className="mt-6 space-y-6">
+          {trip.demo === true && (
+            <div className="flex flex-wrap items-center gap-3">
+              <SamplePlanBadge />
+              <p className="text-small text-text-muted">Sample plans from the public preview.</p>
+            </div>
+          )}
           <p className="text-small text-text-muted">Approved {approvedDate(trip.approved_at)} · {trip.request?.days ?? trip.draft?.days?.length ?? 0} days</p>
           <CostSummary breakdown={trip.cost_breakdown} />
           {center ? <MapView draft={trip.draft} cityCenter={center} /> : <p role="status" className="rounded-card bg-surface p-4 text-small text-text-muted">Map location is unavailable for this destination.</p>}

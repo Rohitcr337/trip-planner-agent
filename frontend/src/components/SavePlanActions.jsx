@@ -3,12 +3,14 @@ import { approveTrip, createTrip } from "../api.js";
 import { useAuth } from "./AuthProvider.jsx";
 
 const EMPTY = { status: "idle", tripId: null, message: "", error: "" };
+const DEMO_SAVE_NOTICE = "Create a free account to save sample plans. This is a public preview: use any email address, and saved data may be reset.";
 
 export default function SavePlanActions({ request, result, formChanged = false }) {
   const { user, openSignIn } = useAuth();
   const [save, setSave] = useState(EMPTY);
   const operation = useRef(0);
   const busy = save.status === "saving" || save.status === "approving";
+  const isDemo = result?.demo === true;
 
   useEffect(() => {
     operation.current += 1;
@@ -33,12 +35,17 @@ export default function SavePlanActions({ request, result, formChanged = false }
       setSave({ status: "error", tripId, message: "", error: approved.message || "Your trip could not be approved. Please retry." });
       return;
     }
-    setSave({ status: "saved", tripId, message: "Your trip was approved and saved.", error: "" });
+    setSave({
+      status: "saved",
+      tripId,
+      message: isDemo ? "Sample plan saved." : "Your trip was approved and saved.",
+      error: "",
+    });
   }
 
   async function savePlan(authenticatedUser = user) {
     if (!authenticatedUser) {
-      openSignIn((signedInUser) => savePlan(signedInUser));
+      openSignIn((signedInUser) => savePlan(signedInUser), isDemo ? DEMO_SAVE_NOTICE : "");
       return;
     }
     if (busy || formChanged) return;
@@ -58,16 +65,17 @@ export default function SavePlanActions({ request, result, formChanged = false }
   }
 
   if (!result?.draft) return null;
-  if (result?.demo === true) {
-    return <p className="rounded-card bg-surface-muted p-4 text-small text-text-muted">Sample plans can&apos;t be saved</p>;
-  }
 
   const disabled = busy || formChanged;
   if (save.status === "saved" || save.status === "discarded") {
     return (
       <p role="status" className="rounded-card bg-surface p-4 text-small text-success">
         {save.message}
-        {save.status === "saved" && <a className="ml-2 text-primary underline underline-offset-2" href="#/trips">View My trips</a>}
+        {save.status === "saved" && (
+          <a className="ml-2 text-primary underline underline-offset-2" href="#/trips">
+            {isDemo ? "Open My trips." : "View My trips"}
+          </a>
+        )}
       </p>
     );
   }
@@ -84,7 +92,7 @@ export default function SavePlanActions({ request, result, formChanged = false }
           onClick={() => savePlan()}
           className="inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-4 text-small font-semibold text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-text-muted"
         >
-          {busy ? save.message : save.status === "error" ? "Retry" : "Approve and save"}
+          {busy ? save.message : save.status === "error" ? "Retry" : isDemo ? "Save sample plan" : "Approve and save"}
         </button>
         {save.status === "idle" && (
           <button

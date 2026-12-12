@@ -44,7 +44,29 @@ describe("saved trips", () => {
     expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
     expect(screen.getByText(/Rs 2,000 against Rs 10,000/)).toBeTruthy();
     expect(screen.getByText(/2 days/)).toBeTruthy();
+    expect(screen.queryByText("Sample plan")).toBeNull();
     expect(listTrips).toHaveBeenCalled();
+  });
+
+  it("labels sample plans in the list with a calm preview line", async () => {
+    signedIn();
+    listTrips.mockResolvedValueOnce({ ok: true, data: { trips: [{ ...trip, demo: true }] } });
+    await openTrips();
+    expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
+    expect(screen.getByText("Sample plan")).toBeTruthy();
+    expect(screen.getByText("Sample plans from the public preview.")).toBeTruthy();
+  });
+
+  it("labels a saved sample plan on its read-only detail page", async () => {
+    signedIn();
+    fetchTrip.mockResolvedValueOnce({ ok: true, data: { ...trip, demo: true } });
+    await openTrips("#/trips/21");
+    expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
+    expect(screen.getByText("Sample plan")).toBeTruthy();
+    expect(screen.getByText("Sample plans from the public preview.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Day 1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Swap/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update plan" })).toBeNull();
   });
 
   it("opens a saved itinerary in read-only mode", async () => {

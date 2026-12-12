@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState, createContext } from "react";
-import { fetchMe, logoutAccount } from "../api.js";
+import { fetchMe, fetchOptions, logoutAccount } from "../api.js";
 import { clearSession, getToken, setSession, subscribeAuth } from "../auth.js";
 import AuthDialog from "./AuthDialog.jsx";
 
@@ -22,7 +22,19 @@ export default function AuthProvider({ children }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState("sign-in");
   const [notice, setNotice] = useState("");
+  const [demoMode, setDemoMode] = useState(false);
   const pending = useRef(null);
+
+  useEffect(() => {
+    if (!dialogOpen) return undefined;
+    let active = true;
+    fetchOptions().then((result) => {
+      if (active && result?.ok) setDemoMode(result.options?.demo_mode === true);
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [dialogOpen]);
 
   useEffect(() => subscribeAuth((event) => {
     if (event.type !== "cleared") return;
@@ -93,6 +105,7 @@ export default function AuthProvider({ children }) {
       <AuthDialog
         open={dialogOpen}
         notice={notice}
+        demoMode={demoMode}
         initialMode={dialogMode}
         onClose={closeSignIn}
         onAuthenticated={completeSignIn}

@@ -49,6 +49,7 @@ beforeEach(() => {
   fetchMe.mockResolvedValue({ ok: false });
   logoutAccount.mockResolvedValue({ ok: true });
   loginAccount.mockResolvedValue({ ok: true, data: { token: "session-token", user: { id: 1, email: "person@example.com" } } });
+  registerAccount.mockResolvedValue({ ok: true, data: { token: "session-token", user: { id: 1, email: "person@example.com" } } });
   createTrip.mockResolvedValue({ ok: true, data: { id: 12 } });
   approveTrip.mockResolvedValue({ ok: true, data: { id: 12, status: "approved" } });
 });
@@ -60,12 +61,51 @@ afterEach(() => {
 });
 
 describe("approve and save", () => {
-  it("shows the sample-plan message instead of save actions", async () => {
+  it("offers sample save and discard actions for a demo plan", async () => {
+    await renderSignedInApp();
+    await planTrip({ ...result, demo: true });
+    expect(screen.getByRole("button", { name: "Save sample plan" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+  });
+
+  it("saves and approves a sample plan with a sample saved message", async () => {
+    await renderSignedInApp();
+    await planTrip({ ...result, demo: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
+    expect(await screen.findByRole("link", { name: "Open My trips." })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Sample plan saved.");
+    expect(createTrip).toHaveBeenCalledWith(expect.objectContaining({ destination: "Jaipur" }), expect.objectContaining({ demo: true }));
+    expect(approveTrip).toHaveBeenCalledWith(12);
+  });
+
+  it.each([
+    { label: "signing in", switchLabel: null, submitLabel: "Sign in" },
+    { label: "creating an account", switchLabel: "Create an account", submitLabel: "Create account" },
+  ])("continues a guest sample save after $label", async ({ switchLabel, submitLabel }) => {
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
     render(<App />);
     await planTrip({ ...result, demo: true });
-    expect(screen.getByText("Sample plans can't be saved")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Create a free account to save sample plans. This is a public preview: use any email address, and saved data may be reset.");
+    expect(await screen.findByText("Your email is used only to sign in; passwords are stored hashed.")).toBeTruthy();
+    if (switchLabel) fireEvent.click(within(dialog).getByRole("button", { name: switchLabel }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "person@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: submitLabel }));
+    expect(await screen.findByRole("link", { name: "Open My trips." })).toBeTruthy();
+    expect(createTrip).toHaveBeenCalledWith(expect.objectContaining({ destination: "Jaipur" }), expect.objectContaining({ demo: true }));
+    expect(approveTrip).toHaveBeenCalledWith(12);
+  });
+
+  it("shows the demo sample limit message", async () => {
+    await renderSignedInApp();
+    createTrip.mockResolvedValueOnce({ ok: false, status: 409, message: "Sample plan limit reached. Delete a saved sample plan to add another." });
+    await planTrip({ ...result, demo: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Sample plan limit reached. Delete a saved sample plan to add another.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
   it("opens sign in and continues after successful authentication", async () => {

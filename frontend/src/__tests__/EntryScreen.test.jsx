@@ -81,7 +81,7 @@ describe("entry screen", () => {
     await continueToPlanner();
     await fillPlan();
     fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
-    expect(await screen.findByText("Sample plans can't be saved")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Save sample plan" })).toBeTruthy();
     expect(streamPlan).toHaveBeenCalledOnce();
   });
 
