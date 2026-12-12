@@ -29,6 +29,7 @@ from backend.app.fake_model import create_fake_model
 from backend.app.checks import trip_cost_breakdown
 from backend.app.itinerary import attach_weather
 from backend.app.llm import ModelUnavailableError, ask
+from backend.app.mode import demo_mode_enabled, demo_mode_status
 from backend.app.quota import (
     ModelCallLimitReached,
     UserModelCallLimitReached,
@@ -179,7 +180,7 @@ def health():
 @app.get("/options")
 def options():
     """Return the choices used to build a trip request form."""
-    demo_mode, mode_source = _demo_mode_status()
+    demo_mode, mode_source = demo_mode_status()
     forecast_start = datetime.now(timezone.utc).date()
     forecast_end = forecast_start + timedelta(days=15)
     return {
@@ -198,13 +199,14 @@ def options():
         "demo_mode": demo_mode,
         "mode_source": mode_source,
         "login_required": not demo_mode,
+        "trips_can_be_saved": True,
     }
 
 
 @app.post("/parse-trip")
 def parse_trip(body: ParseTripBody, authorization: str | None = Header(default=None)):
     """Suggest form values from a short description; planning always needs a separate action."""
-    demo = _demo_mode_enabled()
+    demo = demo_mode_enabled()
     user = current_user(authorization) if authorization and not demo else None
     scope = f"user:{user['id']}" if user else ("demo" if demo else "guest")
     cached = cached_parse(body.text, scope)
@@ -260,7 +262,7 @@ def parse_trip(body: ParseTripBody, authorization: str | None = Header(default=N
 @app.post("/ask")
 def ask_guide(body: AskBody, authorization: str | None = Header(default=None)):
     """Answer a destination question strictly from retrieved guide passages."""
-    demo = _demo_mode_enabled()
+    demo = demo_mode_enabled()
     user = current_user(authorization) if authorization and not demo else None
     scope = f"user:{user['id']}" if user else ("demo" if demo else "guest")
     cached = cached_ask(body.destination, body.question, scope)
@@ -368,30 +370,6 @@ _STEP_MESSAGES = {
 
 def _event(event_name: str, payload: dict) -> str:
     return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
-
-def _env_value(name: str) -> str:
-    value = (os.getenv(name) or "").strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-        value = value[1:-1].strip()
-    return value
-
-
-def _model_key_configured() -> bool:
-    return bool(_env_value("LLM_API_KEY") or _env_value("SECONDARY_LLM_API_KEY"))
-
-
-def _demo_mode_status() -> tuple[bool, str]:
-    configured = os.getenv("DEMO_MODE")
-    if configured is not None:
-        return configured.strip().lower() in {"1", "true"}, "env"
-    if _model_key_configured():
-        return False, "auto: model keys"
-    return True, "auto: no model keys"
-
-
-def _demo_mode_enabled() -> bool:
-    return _demo_mode_status()[0]
-
 
 def _planning_event_stream(
     request: TripRequest,
@@ -565,7 +543,7 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
                 media_type="text/event-stream",
             )
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    demo = _demo_mode_enabled()
+    demo = demo_mode_enabled()
     remaining_calls = None
     if not demo:
         user = current_user(authorization)

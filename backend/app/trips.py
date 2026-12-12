@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
@@ -13,10 +14,13 @@ from pydantic import BaseModel, Field, ValidationError
 from backend.app.auth import CurrentUser
 from backend.app.db import connect
 from backend.app.itinerary import Itinerary
+from backend.app.mode import demo_mode_enabled
 from backend.app.schemas import TripRequest
 
 MAX_TRIP_BODY_BYTES = 200 * 1024
 MAX_TRIPS_PER_USER = 50
+DEFAULT_MAX_SAVED_TRIPS_PER_USER_DEMO = 10
+DEMO_TRIP_LIMIT_MESSAGE = "Sample plan limit reached. Delete a saved sample plan to add another."
 TRIP_STATUSES = {"draft", "approved"}
 
 
@@ -35,6 +39,31 @@ class SaveTripBody(BaseModel):
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def max_saved_trips_per_user_demo() -> int:
+    raw = os.getenv("MAX_SAVED_TRIPS_PER_USER_DEMO")
+    if raw is None or not raw.strip():
+        return DEFAULT_MAX_SAVED_TRIPS_PER_USER_DEMO
+    try:
+        limit = int(raw.strip())
+    except ValueError as exc:
+        raise ValueError("MAX_SAVED_TRIPS_PER_USER_DEMO must be between 1 and 100.") from exc
+    if not 1 <= limit <= 100:
+        raise ValueError("MAX_SAVED_TRIPS_PER_USER_DEMO must be between 1 and 100.")
+    return limit
+
+
+def _effective_demo_flag(plan_demo: bool) -> bool:
+    server_demo = demo_mode_enabled()
+    if plan_demo != server_demo:
+        detail = (
+            "This sample plan no longer matches the public preview. Please plan it again."
+            if server_demo
+            else "Sample plans can only be saved in the public preview."
+        )
+        raise HTTPException(status_code=422, detail=detail)
+    return server_demo
 
 
 def _decode_row(row: sqlite3.Row) -> dict[str, Any]:
@@ -74,13 +103,16 @@ async def parse_save_body(request: Request) -> SaveTripBody:
 
 
 def create_trip(user: CurrentUser, body: SaveTripBody) -> dict[str, Any]:
+    demo = _effective_demo_flag(body.result.demo)
+    limit = max_saved_trips_per_user_demo() if demo else MAX_TRIPS_PER_USER
     title = (body.title or "").strip() or f"{body.request.destination} · {body.request.days} days"
     with connect() as connection:
         count = connection.execute(
             "SELECT COUNT(*) AS count FROM trips WHERE user_id = ?", (user["id"],)
         ).fetchone()["count"]
-        if count >= MAX_TRIPS_PER_USER:
-            raise HTTPException(status_code=409, detail="Trip limit reached.")
+        if count >= limit:
+            detail = DEMO_TRIP_LIMIT_MESSAGE if demo else "Trip limit reached."
+            raise HTTPException(status_code=409, detail=detail)
         cursor = connection.execute(
             """
             INSERT INTO trips(
@@ -95,7 +127,7 @@ def create_trip(user: CurrentUser, body: SaveTripBody) -> dict[str, Any]:
                 json.dumps(body.result.draft, ensure_ascii=False),
                 json.dumps(body.result.checks, ensure_ascii=False),
                 json.dumps(body.result.cost_breakdown, ensure_ascii=False),
-                int(body.result.demo),
+                int(demo),
                 _now(),
             ),
         )

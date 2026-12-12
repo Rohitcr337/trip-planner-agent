@@ -47,6 +47,7 @@ def test_options_returns_form_values():
     assert "demo_mode" in data
     assert "mode_source" in data
     assert "login_required" in data
+    assert data["trips_can_be_saved"] is True
 
 
 def _clear_model_keys(monkeypatch):
