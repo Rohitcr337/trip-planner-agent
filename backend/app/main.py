@@ -39,8 +39,9 @@ from backend.app.quota import (
 )
 from backend.app.retrieve import IndexMissingError, retrieve
 from backend.app.guide_qa import (
-    ASK_MIN_SCORE, ASK_TOP_K, AskBody, ask_prompt, build_citations,
-    cache_ask, cached_ask, extractive_answer, verify_model_answer,
+    ASK_TOP_K, AskBody, ask_prompt, build_citations, cache_ask, cached_ask,
+    clear_ask_cache, extractive_answer, not_covered_answer, qualify_passages,
+    verify_model_answer,
 )
 from backend.app.http_guard import RequestGuardMiddleware
 from backend.app.schemas import TripRequest
@@ -267,10 +268,10 @@ def ask_guide(body: AskBody, authorization: str | None = Header(default=None)):
         return cached
 
     passages = retrieve(body.destination, body.question, k=ASK_TOP_K)
-    best_score = max((float(p.get("score") or 0.0) for p in passages), default=0.0)
-    if not passages or best_score < ASK_MIN_SCORE:
+    qualified = qualify_passages(passages, body.question, body.destination)
+    if not qualified:
         result = {
-            "answer": f"This question is not covered in the travel guides for {body.destination}.",
+            "answer": not_covered_answer(body.destination, passages),
             "citations": [],
             "mode": "not_covered",
         }
@@ -284,13 +285,13 @@ def ask_guide(body: AskBody, authorization: str | None = Header(default=None)):
             logger.info("User guide Q&A limit reached; using extractive fallback")
         else:
             try:
-                raw = ask(ask_prompt(body.question, body.destination, passages), json_mode=True)
-                verified = verify_model_answer(raw, passages)
+                raw = ask(ask_prompt(body.question, body.destination, qualified), json_mode=True)
+                verified = verify_model_answer(raw, qualified)
                 if verified is not None:
                     answer_text, cited_ids = verified
                     result = {
                         "answer": answer_text,
-                        "citations": build_citations(cited_ids, passages, answer_text),
+                        "citations": build_citations(cited_ids, qualified, answer_text),
                         "mode": "model",
                     }
                     cache_ask(body.destination, body.question, result, scope)
@@ -299,19 +300,16 @@ def ask_guide(body: AskBody, authorization: str | None = Header(default=None)):
             except Exception:
                 logger.warning("Guide Q&A model call failed; using extractive fallback")
 
-    excerpt, citations = extractive_answer(body.question, passages)
-    if not excerpt:
-        result = {
-            "answer": f"This question is not covered in the travel guides for {body.destination}.",
-            "citations": [],
-            "mode": "not_covered",
-        }
-    else:
-        result = {
-            "answer": excerpt,
-            "citations": citations,
-            "mode": "extractive",
-        }
+    answer_text, citations, mode, hint = extractive_answer(
+        body.question, passages, body.destination
+    )
+    result = {
+        "answer": answer_text or not_covered_answer(body.destination, passages),
+        "citations": citations,
+        "mode": mode if answer_text else "not_covered",
+    }
+    if hint:
+        result["hint"] = hint
     cache_ask(body.destination, body.question, result, scope)
     return result
 
