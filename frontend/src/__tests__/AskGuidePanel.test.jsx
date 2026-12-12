@@ -27,7 +27,7 @@ describe("AskGuidePanel", () => {
             excerpt: "Amber Fort opens daily from 08:00 to 17:30.",
           },
         ],
-        mode: "extractive",
+        mode: "answered",
       },
     });
 
@@ -95,5 +95,34 @@ describe("AskGuidePanel", () => {
     fireEvent.change(input, { target: { value: "Another question?" } });
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Please retry.");
+  });
+
+  it("labels weak matches as closest and shows the hint", async () => {
+    askGuide.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        answer: "Many visitors enjoy grilled snacks near the coast.",
+        citations: [
+          {
+            source_name: "Fixture",
+            source_url: "https://example.test/fixture",
+            section: "Do",
+            excerpt: "Many visitors enjoy grilled snacks near the coast.",
+          },
+        ],
+        mode: "closest",
+        hint: "This may not answer your question.",
+      },
+    });
+
+    render(<AskGuidePanel destination="Chennai" />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask the guide" }), {
+      target: { value: "best non veg foods in chennai" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByText("Closest match in the guide")).toBeTruthy();
+    expect(screen.queryByText("From the guide")).toBeNull();
+    expect(screen.getByText("This may not answer your question.")).toBeTruthy();
   });
 });

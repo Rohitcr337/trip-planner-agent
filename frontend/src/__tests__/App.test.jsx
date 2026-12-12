@@ -211,7 +211,7 @@ describe("App", () => {
       data: {
         answer: "Amber Fort overlooks Maota Lake.",
         citations: [{ source_name: "Wikivoyage", source_url: "https://en.wikivoyage.org/wiki/Jaipur", section: "See", excerpt: "Amber Fort overlooks Maota Lake." }],
-        mode: "extractive",
+        mode: "answered",
       },
     });
     render(<App />);

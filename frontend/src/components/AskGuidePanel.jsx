@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+import { Check, CircleAlert, Info } from "lucide-react";
 import { askGuide } from "../api.js";
 import SourceBadge from "./SourceBadge.jsx";
 
-const MODE_LABELS = {
-  model: "Cited from the guide",
-  extractive: "From the guide",
-  not_covered: "Not covered in the guides",
+const MODE_META = {
+  model: { label: "Cited from the guide", Icon: Check },
+  answered: { label: "From the guide", Icon: Check },
+  closest: { label: "Closest match in the guide", Icon: Info },
+  not_covered: { label: "Not covered in the guides", Icon: CircleAlert },
 };
 
 export default function AskGuidePanel({ destination }) {
@@ -36,8 +38,9 @@ export default function AskGuidePanel({ destination }) {
     setResult(outcome.data);
   };
 
-  const modeLabel = result ? (MODE_LABELS[result.mode] || MODE_LABELS.extractive) : "";
-  const isNotCovered = result?.mode === "not_covered";
+  const modeMeta = result ? (MODE_META[result.mode] || { label: result.mode, Icon: Info }) : null;
+  const ModeIcon = modeMeta?.Icon;
+  const isWarningMode = result?.mode === "not_covered" || result?.mode === "closest";
 
   return (
     <section aria-labelledby="ask-guide-heading" className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
@@ -79,14 +82,18 @@ export default function AskGuidePanel({ destination }) {
         <div aria-live="polite" className="mt-4 rounded-control border border-border bg-bg p-4">
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`inline-flex items-center rounded-pill px-3 py-1 text-caption font-semibold ${
-                isNotCovered ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary"
+              className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-caption font-semibold ${
+                isWarningMode ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary"
               }`}
             >
-              {modeLabel}
+              {ModeIcon ? <ModeIcon size={14} aria-hidden="true" /> : null}
+              {modeMeta.label}
             </span>
           </div>
           <p className="mt-3 max-w-prose break-words text-body text-text">{result.answer}</p>
+          {result.hint ? (
+            <p className="mt-2 max-w-prose text-small text-text-muted">{result.hint}</p>
+          ) : null}
           {Array.isArray(result.citations) && result.citations.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2" aria-label="Guide citations">
               {result.citations.map((citation, index) => (
