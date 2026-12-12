@@ -86,6 +86,19 @@ Only trips drafted in both runs are listed: `jaipur-01`, `jaipur-02`, `jaipur-03
 
 *For `jaipur-01`, `jaipur-03` and `jaipur-06`, the no-retrieval draft had empty days, so 0% unsupported/unverified means there were no stops to check, not that the stops were supported.
 
+## Guide question answering
+
+`scripts/eval_ask.py` measures the Ask-the-guide answer modes without calling a model. It reads `backend/tests/ask_cases.json` (24 made-up questions with fixture passages) and can also run the same questions against the real index when `index/` is present. Precision is the share of all cases whose answered/closest text contained an expected keyword; wrong-answer is an answered/closest result with no expected keyword; not-covered is the share of cases that returned `not_covered`.
+
+| Corpus | Lexicon | Precision | Wrong-answer | Not-covered | Answerable hit |
+|---|---|---:|---:|---:|---:|
+| Fixture passages | on | 66.7% | 0.0% | 33.3% | 100% (16/16) |
+| Fixture passages | off | 58.3% | 0.0% | 41.7% | 87.5% (14/16) |
+| Real index | on | 25.0% | 16.7% | 58.3% | 37.5% (6/16) |
+| Real index | off | 25.0% | 16.7% | 58.3% | 37.5% (6/16) |
+
+The lexicon was kept because it improved fixture answerable hits from 14/16 to 16/16 without increasing the wrong-answer rate; the real-index wrong-answer rate was unchanged. The limits are large: the cases are written against made-up fixture passages, so the real-index column mostly shows that those fixture questions are not real guide questions; keyword containment is a crude proxy for correctness; closest answers count as answered for precision even though they may not fully answer; and no model-generated answers were measured.
+
 ## Planner metrics
 
 - **Checks passed:** Count and share of deterministic checks that passed, including budget, logistics, sources, avoid, grounding and candidate selection. These safeguards cannot judge whether a trip feels enjoyable.
