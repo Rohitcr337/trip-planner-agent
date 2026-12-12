@@ -45,26 +45,41 @@ def test_options_returns_form_values():
     }
     assert "history" in data["interest_suggestions"]
     assert "demo_mode" in data
+    assert "mode_source" in data
     assert "login_required" in data
+
+
+def _clear_model_keys(monkeypatch):
+    for name in ("LLM_API_KEY", "SECONDARY_LLM_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_options_reports_demo_mode_and_login_requirement(monkeypatch):
     client = TestClient(main_module.app)
-
-    monkeypatch.delenv("DEMO_MODE", raising=False)
-    data_live = client.get("/options").json()
-    assert data_live["demo_mode"] is False
-    assert data_live["login_required"] is True
-
-    monkeypatch.setenv("DEMO_MODE", "1")
-    data_demo = client.get("/options").json()
-    assert data_demo["demo_mode"] is True
-    assert data_demo["login_required"] is False
-
-    monkeypatch.setenv("DEMO_MODE", "true")
-    data_other_value = client.get("/options").json()
-    assert data_other_value["demo_mode"] is False
-    assert data_other_value["login_required"] is True
+    cases = [
+        (None, None, True, "auto: no model keys"),
+        (None, "primary", False, "auto: model keys"),
+        (None, "secondary", False, "auto: model keys"),
+        (None, "both", False, "auto: model keys"),
+        ("1", None, True, "env"),
+        ("true", "primary", True, "env"),
+        ("0", None, False, "env"),
+        ("false", "secondary", False, "env"),
+    ]
+    for demo_value, key, expected_demo, expected_source in cases:
+        if demo_value is None:
+            monkeypatch.delenv("DEMO_MODE", raising=False)
+        else:
+            monkeypatch.setenv("DEMO_MODE", demo_value)
+        _clear_model_keys(monkeypatch)
+        if key in {"primary", "both"}:
+            monkeypatch.setenv("LLM_API_KEY", "test-primary-key")
+        if key in {"secondary", "both"}:
+            monkeypatch.setenv("SECONDARY_LLM_API_KEY", "test-secondary-key")
+        data = client.get("/options").json()
+        assert data["demo_mode"] is expected_demo
+        assert data["mode_source"] == expected_source
+        assert data["login_required"] is not expected_demo
 
 
 def test_cors_defaults_allow_both_local_frontend_origins(monkeypatch):

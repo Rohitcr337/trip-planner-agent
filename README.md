@@ -140,7 +140,7 @@ A free Render instance can take about a minute to wake from sleep, so the first 
 
 ## Demo mode
 
-Set `DEMO_MODE=1` for deterministic offline sample plans. Demo planning needs no login. It does not call the model provider; map tiles and any explicitly enabled external weather or place services can still make network requests. Costs in demo and live plans are estimates.
+Demo mode is the safe default when no model keys are configured. `DEMO_MODE=1` or `true` forces deterministic offline sample plans; `0` or `false` forces live planning. If `DEMO_MODE` is unset, the app auto-detects: demo when neither `LLM_API_KEY` nor `SECONDARY_LLM_API_KEY` is configured, live otherwise. `/options` reports the effective `demo_mode` plus `mode_source` (`env`, `auto: no model keys`, or `auto: model keys`). Demo planning needs no login. It does not call the model provider; map tiles and any explicitly enabled external weather or place services can still make network requests. Costs in demo and live plans are estimates.
 
 ## Tests
 

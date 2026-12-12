@@ -178,7 +178,7 @@ def health():
 @app.get("/options")
 def options():
     """Return the choices used to build a trip request form."""
-    demo_mode = _demo_mode_enabled()
+    demo_mode, mode_source = _demo_mode_status()
     forecast_start = datetime.now(timezone.utc).date()
     forecast_end = forecast_start + timedelta(days=15)
     return {
@@ -195,6 +195,7 @@ def options():
         },
         "interest_suggestions": list(INTEREST_SUGGESTIONS),
         "demo_mode": demo_mode,
+        "mode_source": mode_source,
         "login_required": not demo_mode,
     }
 
@@ -370,8 +371,28 @@ _STEP_MESSAGES = {
 def _event(event_name: str, payload: dict) -> str:
     return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
+def _env_value(name: str) -> str:
+    value = (os.getenv(name) or "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value
+
+
+def _model_key_configured() -> bool:
+    return bool(_env_value("LLM_API_KEY") or _env_value("SECONDARY_LLM_API_KEY"))
+
+
+def _demo_mode_status() -> tuple[bool, str]:
+    configured = os.getenv("DEMO_MODE")
+    if configured is not None:
+        return configured.strip().lower() in {"1", "true"}, "env"
+    if _model_key_configured():
+        return False, "auto: model keys"
+    return True, "auto: no model keys"
+
+
 def _demo_mode_enabled() -> bool:
-    return os.getenv("DEMO_MODE") == "1"
+    return _demo_mode_status()[0]
 
 
 def _planning_event_stream(
