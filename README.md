@@ -38,7 +38,7 @@ flowchart LR
 - Itinerary checks, revision feedback, unresolved warnings and stop coordinates.
 - Passage support checking: citations are verified against retrieved text, and unsupported stops can be marked for revision.
 - Email and password accounts with hashed passwords and bearer-token sessions.
-- Saved trips with a draft-to-approved flow: save a plan, approve it, list, reopen and delete trips private to their owner.
+- Saved trips with a draft-to-approved flow: save a plan, approve it, list, reopen and delete trips private to their owner. In demo mode, signed-in visitors can save sample plans, which are labelled as samples.
 - Live planning requires login and has a per-user daily allowance; demo mode stays open.
 - React UI with progress streaming, cost summary, map, citations, checks and stop swapping.
 
@@ -91,7 +91,7 @@ $env:DEMO_MODE = "1"
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Accounts, sessions and saved trips live in SQLite at `var/cairn.db`; set `DATABASE_PATH` to use another file. Live planning requires a bearer token from `POST /auth/register` or `POST /auth/login`. Each user gets 5 live plans per UTC day by default (`PER_USER_DAILY_CALLS`), in addition to the global cap of 15 model calls per day.
+Accounts, sessions and saved trips live in SQLite at `var/cairn.db`; set `DATABASE_PATH` to use another file. Live planning requires a bearer token from `POST /auth/register` or `POST /auth/login`. Signed-in users can also save sample plans in demo mode: the server stores the trip's demo flag only when the submitted plan's flag matches the server mode and returns a friendly 422 when they disagree. Demo mode allows 10 saved sample trips per user by default (`MAX_SAVED_TRIPS_PER_USER_DEMO`, 1–100, read when each trip is saved); live mode keeps the 50-trip limit, and reaching either limit returns a friendly 409. The `/options` response includes `trips_can_be_saved`. Each user gets 5 live plans per UTC day by default (`PER_USER_DAILY_CALLS`), in addition to the global cap of 15 model calls per day.
 The signed-in live form can also use the model to fill missing destination, duration or budget fields from a description, up to 10 model-assisted parses per user per UTC day (`PARSE_CALLS_PER_USER_PER_DAY`). Guests and demo mode use the deterministic parser only. “Fill the form” never starts planning. Signed-in users can also ask destination questions via `POST /ask` up to 10 model-assisted answers per UTC day (`ASK_CALLS_PER_USER_PER_DAY`), sharing the global daily model-call cap; questions below the retrieval score threshold return `"not_covered"`, while guests, demo mode, capped requests, and failed support checks fall back to a cleaned guide excerpt (`"extractive"`).
 
 ### Optional secondary model provider
@@ -140,7 +140,7 @@ A free Render instance can take about a minute to wake from sleep, so the first 
 
 ## Demo mode
 
-Demo mode is the safe default when no model keys are configured. `DEMO_MODE=1` or `true` forces deterministic offline sample plans; `0` or `false` forces live planning. If `DEMO_MODE` is unset, the app auto-detects: demo when neither `LLM_API_KEY` nor `SECONDARY_LLM_API_KEY` is configured, live otherwise. `/options` reports the effective `demo_mode` plus `mode_source` (`env`, `auto: no model keys`, or `auto: model keys`). Demo planning needs no login. It does not call the model provider; map tiles and any explicitly enabled external weather or place services can still make network requests. Costs in demo and live plans are estimates.
+Demo mode is the safe default when no model keys are configured. `DEMO_MODE=1` or `true` forces deterministic offline sample plans; `0` or `false` forces live planning. If `DEMO_MODE` is unset, the app auto-detects: demo when neither `LLM_API_KEY` nor `SECONDARY_LLM_API_KEY` is configured, live otherwise. `/options` reports the effective `demo_mode` plus `mode_source` (`env`, `auto: no model keys`, or `auto: model keys`). Demo planning needs no login; saving a sample plan still needs an account, and saved samples stay private to their owner. It does not call the model provider; map tiles and any explicitly enabled external weather or place services can still make network requests. Costs in demo and live plans are estimates.
 
 ## Tests
 
