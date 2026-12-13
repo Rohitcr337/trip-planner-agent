@@ -75,6 +75,7 @@ describe("approve and save", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
     expect(await screen.findByRole("link", { name: "Open My trips." })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Sample plan saved.");
+    expect(screen.getByRole("status").textContent).toContain("Saved plans in this public preview are stored temporarily and may be reset.");
     expect(createTrip).toHaveBeenCalledWith(expect.objectContaining({ destination: "Jaipur" }), expect.objectContaining({ demo: true }));
     expect(approveTrip).toHaveBeenCalledWith(12);
   });
@@ -88,7 +89,8 @@ describe("approve and save", () => {
     await planTrip({ ...result, demo: true });
     fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("Create a free account to save sample plans. This is a public preview: use any email address, and saved data may be reset.");
+    expect(dialog.textContent).toContain("Create a free account to save sample plans.");
+    expect(dialog.textContent).toContain("Saved plans in this public preview are stored temporarily and may be reset.");
     expect(await screen.findByText("Your email is used only to sign in; passwords are stored hashed.")).toBeTruthy();
     if (switchLabel) fireEvent.click(within(dialog).getByRole("button", { name: switchLabel }));
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "person@example.com" } });

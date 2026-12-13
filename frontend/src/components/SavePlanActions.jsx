@@ -3,7 +3,8 @@ import { approveTrip, createTrip } from "../api.js";
 import { useAuth } from "./AuthProvider.jsx";
 
 const EMPTY = { status: "idle", tripId: null, message: "", error: "" };
-const DEMO_SAVE_NOTICE = "Create a free account to save sample plans. This is a public preview: use any email address, and saved data may be reset.";
+const DEMO_SAVE_NOTICE = "Create a free account to save sample plans.";
+const DEMO_SAVED_MESSAGE = "Sample plan saved. Saved plans in this public preview are stored temporarily and may be reset.";
 
 export default function SavePlanActions({ request, result, formChanged = false }) {
   const { user, openSignIn } = useAuth();
@@ -38,7 +39,7 @@ export default function SavePlanActions({ request, result, formChanged = false }
     setSave({
       status: "saved",
       tripId,
-      message: isDemo ? "Sample plan saved." : "Your trip was approved and saved.",
+      message: isDemo ? DEMO_SAVED_MESSAGE : "Your trip was approved and saved.",
       error: "",
     });
   }

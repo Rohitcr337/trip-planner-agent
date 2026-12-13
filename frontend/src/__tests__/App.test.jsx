@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import App, { ENTRY_STORAGE_KEY } from "../App.jsx";
+import App, { ENTRY_STORAGE_KEY, PREVIEW_NOTICE_STORAGE_KEY } from "../App.jsx";
 import { fetchOptions, streamPlan, askGuide } from "../api.js";
 
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), streamPlan: vi.fn(), askGuide: vi.fn() }));
@@ -12,6 +12,7 @@ const swappedResult = { ...result, draft: { ...draft, days: [{ ...draft.days[0],
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.setItem(ENTRY_STORAGE_KEY, "1");
+  sessionStorage.removeItem(PREVIEW_NOTICE_STORAGE_KEY);
   fetchOptions.mockResolvedValue({ ok: true, options });
 });
 
@@ -31,18 +32,30 @@ describe("App", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
-  it("shows the public preview notice under the header in demo mode", async () => {
+  it("does not show the preview notice on the entry screen", async () => {
+    sessionStorage.removeItem(ENTRY_STORAGE_KEY);
     fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
     render(<App />);
-    const notice = await screen.findByText("Public preview: sample plans. Accounts and saved trips may be reset.");
-    const header = document.querySelector("header");
-    expect(header.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByRole("button", { name: "Continue as guest" });
+    expect(screen.queryByText("Sample plans from the public preview.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close preview notice" })).toBeNull();
   });
 
-  it("does not show the public preview notice outside demo mode", async () => {
+  it("shows a dismissible preview notice on the planner in demo mode", async () => {
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
+    render(<App />);
+    expect(await screen.findByText("Sample plans from the public preview.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close preview notice" }));
+    expect(screen.queryByText("Sample plans from the public preview.")).toBeNull();
+    expect(sessionStorage.getItem(PREVIEW_NOTICE_STORAGE_KEY)).toBe("1");
+    expect(localStorage.getItem(PREVIEW_NOTICE_STORAGE_KEY)).toBeNull();
+  });
+
+  it("does not show the preview notice outside demo mode", async () => {
     render(<App />);
     await screen.findByRole("combobox", { name: "Destination" });
-    expect(screen.queryByText("Public preview: sample plans. Accounts and saved trips may be reset.")).toBeNull();
+    expect(screen.queryByText("Sample plans from the public preview.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close preview notice" })).toBeNull();
   });
 
   it("shows a streamed error message and can retry", async () => {

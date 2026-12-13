@@ -119,17 +119,19 @@ describe("account dialog", () => {
     expect(streamPlan).not.toHaveBeenCalled();
   });
 
-  it("shows the demo account privacy line only in demo mode", async () => {
+  it("shows the demo account privacy and storage lines only in demo mode", async () => {
     fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Your email is used only to sign in; passwords are stored hashed.")).toBeTruthy();
+    expect(screen.getByText("Saved plans in this public preview are stored temporarily and may be reset.")).toBeTruthy();
     fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
 
     fetchOptions.mockResolvedValue({ ok: true, options });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => {
       expect(screen.queryByText("Your email is used only to sign in; passwords are stored hashed.")).toBeNull();
+      expect(screen.queryByText("Saved plans in this public preview are stored temporarily and may be reset.")).toBeNull();
     });
   });
 

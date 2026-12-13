@@ -27,6 +27,7 @@ async function openTrips(path = "#/trips") {
 
 beforeEach(() => {
   clearSession();
+  sessionStorage.clear();
   window.location.hash = "";
   vi.clearAllMocks();
   fetchMe.mockResolvedValue({ ok: false });
@@ -35,7 +36,7 @@ beforeEach(() => {
   fetchTrip.mockResolvedValue({ ok: true, data: trip });
   deleteTrip.mockResolvedValue({ ok: true, status: 204 });
 });
-afterEach(() => { cleanup(); clearSession(); window.location.hash = ""; });
+afterEach(() => { cleanup(); clearSession(); sessionStorage.clear(); window.location.hash = ""; });
 
 describe("saved trips", () => {
   it("lists saved trips with estimate, budget, days and approval date", async () => {
@@ -50,6 +51,7 @@ describe("saved trips", () => {
 
   it("labels sample plans in the list with a calm preview line", async () => {
     signedIn();
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
     listTrips.mockResolvedValueOnce({ ok: true, data: { trips: [{ ...trip, demo: true }] } });
     await openTrips();
     expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
@@ -59,6 +61,7 @@ describe("saved trips", () => {
 
   it("labels a saved sample plan on its read-only detail page", async () => {
     signedIn();
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
     fetchTrip.mockResolvedValueOnce({ ok: true, data: { ...trip, demo: true } });
     await openTrips("#/trips/21");
     expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
@@ -67,6 +70,14 @@ describe("saved trips", () => {
     expect(await screen.findByRole("heading", { name: "Day 1" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Swap/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Update plan" })).toBeNull();
+  });
+
+  it("shows the storage warning in the My trips header in demo mode", async () => {
+    signedIn();
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
+    await openTrips();
+    expect(await screen.findByRole("heading", { name: "My trips" })).toBeTruthy();
+    expect(screen.getByText("Saved plans in this public preview are stored temporarily and may be reset.")).toBeTruthy();
   });
 
   it("opens a saved itinerary in read-only mode", async () => {

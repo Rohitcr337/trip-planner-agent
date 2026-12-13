@@ -18,6 +18,7 @@ import EntryScreen from "./components/EntryScreen.jsx";
 import AskGuidePanel from "./components/AskGuidePanel.jsx";
 
 export const ENTRY_STORAGE_KEY = "cairn_entry_seen";
+export const PREVIEW_NOTICE_STORAGE_KEY = "cairn_preview_notice_dismissed";
 
 const HOME_PATHS = new Set(["/", "/index.html"]);
 
@@ -33,6 +34,22 @@ function setEntrySeen(seen) {
   try {
     if (seen) window.sessionStorage.setItem(ENTRY_STORAGE_KEY, "1");
     else window.sessionStorage.removeItem(ENTRY_STORAGE_KEY);
+  } catch {
+    // The in-memory state still applies if browser storage is unavailable.
+  }
+}
+
+function previewNoticeDismissed() {
+  try {
+    return window.sessionStorage.getItem(PREVIEW_NOTICE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function dismissPreviewNotice() {
+  try {
+    window.sessionStorage.setItem(PREVIEW_NOTICE_STORAGE_KEY, "1");
   } catch {
     // The in-memory state still applies if browser storage is unavailable.
   }
@@ -216,8 +233,9 @@ function Planner() {
   );
 }
 
-function DemoNotice() {
+function PreviewNotice() {
   const [demoMode, setDemoMode] = useState(false);
+  const [dismissed, setDismissed] = useState(previewNoticeDismissed);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -229,11 +247,22 @@ function DemoNotice() {
       controller.abort();
     };
   }, []);
-  if (!demoMode) return null;
+  if (!demoMode || dismissed) return null;
   return (
-    <p className="border-b border-border bg-surface-muted px-4 py-2 text-center text-small text-text-muted">
-      Public preview: sample plans. Accounts and saved trips may be reset.
-    </p>
+    <div className="flex items-center justify-center gap-3 border-b border-border bg-surface-muted px-4 py-2 text-small text-text-muted">
+      <p>Sample plans from the public preview.</p>
+      <button
+        type="button"
+        aria-label="Close preview notice"
+        onClick={() => {
+          dismissPreviewNotice();
+          setDismissed(true);
+        }}
+        className="inline-flex min-h-8 items-center rounded-control px-2 text-caption font-semibold text-text hover:bg-surface"
+      >
+        Close
+      </button>
+    </div>
   );
 }
 
@@ -267,7 +296,7 @@ function AppShell() {
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
       <Header onSwitchAccount={switchAccount} showSignIn={!showEntry} />
-      {(homeRoute || tripMatch) && <DemoNotice />}
+      {((homeRoute && !showEntry) || tripMatch) && <PreviewNotice />}
       <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6">
         {showEntry ? (
           <EntryScreen

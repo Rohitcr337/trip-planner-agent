@@ -168,9 +168,10 @@ export default function AuthDialog({ open, notice = "", demoMode = false, initia
           </button>
         </form>
         {demoMode && (
-          <p className="mt-4 text-small text-text-muted">
-            Your email is used only to sign in; passwords are stored hashed.
-          </p>
+          <div className="mt-4 space-y-1 text-small text-text-muted">
+            <p>Your email is used only to sign in; passwords are stored hashed.</p>
+            <p>Saved plans in this public preview are stored temporarily and may be reset.</p>
+          </div>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {mode === "create" ? (
