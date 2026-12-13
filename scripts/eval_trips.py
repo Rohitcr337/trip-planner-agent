@@ -22,6 +22,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from backend.app.checks import trip_cost_breakdown
 from backend.app.candidate_rules import trip_interest_coverage
+from backend.app.critic import CRITIC_SETTINGS, DEFAULT_PLANNER_CRITIC
 from backend.app.fake_model import create_fake_model
 from backend.app.graph.build import planning_graph
 from backend.app.graph import nodes
@@ -58,6 +59,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--resume", action=argparse.BooleanOptionalAction, default=True,
         help="Skip trips that already have a draft in the saved results (default: on).",
+    )
+    parser.add_argument(
+        "--critic", choices=CRITIC_SETTINGS, default=DEFAULT_PLANNER_CRITIC,
+        help="Critic setting for the planning graph (off, rules or llm).",
     )
     return parser
 
@@ -175,6 +180,8 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         area_count for row in drafted for area_count in row.get("distinct_areas_per_day", [])
     ]
     budget_ratios = [row["estimate_budget_ratio"] for row in drafted if row.get("estimate_budget_ratio") is not None]
+    swaps_applied = sum(int(row.get("swaps_applied", 0)) for row in drafted)
+    swaps_rejected = sum(int(row.get("swaps_rejected", 0)) for row in drafted)
     total_prompt_tokens = sum(row.get("prompt_tokens", 0) for row in results)
     total_completion_tokens = sum(row.get("completion_tokens", 0) for row in results)
     total_tokens = total_prompt_tokens + total_completion_tokens
@@ -193,6 +200,11 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
         "mean_duplicate_stops_per_plan": duplicate_stops / drafted_count if drafted_count else 0.0,
         "stops_without_kind": stops_without_kind,
         "stop_kind_missing_rate": stops_without_kind / stop_count if stop_count else 0.0,
+        "stop_kind_variety": sum(row.get("stop_kind_variety", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
+        "swaps_applied": swaps_applied,
+        "swaps_rejected": swaps_rejected,
+        "mean_swaps_applied_per_plan": swaps_applied / drafted_count if drafted_count else 0.0,
+        "mean_swaps_rejected_per_plan": swaps_rejected / drafted_count if drafted_count else 0.0,
         "checks_passed_rate": sum(row.get("checks_passed_rate", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
         "all_checks_passed_rate": sum(bool(row.get("all_checks_passed")) for row in drafted) / drafted_count if drafted_count else 0.0,
         "interest_coverage": sum(row.get("interest_coverage", 0.0) for row in drafted) / drafted_count if drafted_count else 0.0,
@@ -212,7 +224,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
 
 def _plan_one(
     spec: dict[str, Any], offline: bool, no_retrieval: bool,
-    no_query_ranking: bool = False,
+    no_query_ranking: bool = False, critic_setting: str = DEFAULT_PLANNER_CRITIC,
 ) -> tuple[dict[str, Any], float]:
     request = _resolve_trip(spec)
     initial_state = {
@@ -230,6 +242,7 @@ def _plan_one(
         "checks": [],
         "unresolved": [],
         "fake_model": create_fake_model(request) if offline else None,
+        "critic_setting": critic_setting,
     }
 
     patches = []
@@ -298,6 +311,10 @@ def _record(
     request = state.get("request") or _resolve_trip(spec)
     costs = (state.get("live_data") or {}).get("costs") or {}
     breakdown = trip_cost_breakdown(draft, request, costs)
+    kinds = {str(stop.get("kind")).strip() for stop in stops if stop.get("kind")}
+    critic_review = state.get("critic_review") or {}
+    swaps_applied = [item for item in (critic_review.get("applied") or []) if isinstance(item, dict)]
+    swaps_rejected = [item for item in (critic_review.get("rejected") or []) if isinstance(item, dict)]
     distinct_areas_per_day, real_area_stops, area_stop_count, real_area_stop_rate = _area_metrics(
         days, request.get("destination")
     )
@@ -320,6 +337,7 @@ def _record(
     return {
         "id": spec["id"],
         "planner": planner_name or ("rules" if state.get("fake_model") is not None else "llm"),
+        "critic": state.get("critic_setting") or DEFAULT_PLANNER_CRITIC,
         "stamp": stamp,
         "destination": request.get("destination"),
         "request": {
@@ -346,6 +364,9 @@ def _record(
         "candidate_stop_rate": sum(stop.get("candidate_id") is not None for stop in stops) / len(stops) if stops else 0.0,
         "duplicate_stops": duplicate_count,
         "stops_without_kind": sum(not stop.get("kind") for stop in stops),
+        "stop_kind_variety": len(kinds) / len(stops) if stops else 0.0,
+        "swaps_applied": len(swaps_applied),
+        "swaps_rejected": len(swaps_rejected),
         "interest_coverage": trip_interest_coverage(request.get("interests", []), stops),
         "distinct_areas_per_day": distinct_areas_per_day,
         "real_area_stops": real_area_stops,
@@ -402,7 +423,7 @@ def _read_existing(
 def _save(
     path: Path, mode: str, no_retrieval: bool, results: list[dict[str, Any]], stopped: bool,
     *, no_query_ranking: bool = False, stamp: str | None = None,
-    selected_ids: set[str] | None = None,
+    selected_ids: set[str] | None = None, critic_setting: str = DEFAULT_PLANNER_CRITIC,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     summary_rows = (
@@ -413,6 +434,7 @@ def _save(
         "mode": mode,
         "no_retrieval": no_retrieval,
         "no_query_ranking": no_query_ranking,
+        "critic": critic_setting,
         "stamp": stamp,
         "complete": not stopped,
         "stopped_at_daily_cap": stopped,
@@ -450,6 +472,7 @@ def evaluate(
     no_query_ranking: bool = False,
     pause_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
+    critic_setting: str = DEFAULT_PLANNER_CRITIC,
 ) -> tuple[list[dict[str, Any]], bool]:
     partial_path = _partial_path(output_path) if mode == "live" else output_path
     stamp = _code_stamp(no_retrieval=no_retrieval, no_query_ranking=no_query_ranking)
@@ -490,7 +513,7 @@ def evaluate(
 
     if planner is None:
         def run_planner(spec, offline, retrieval_off):
-            return _plan_one(spec, offline, retrieval_off, no_query_ranking)
+            return _plan_one(spec, offline, retrieval_off, no_query_ranking, critic_setting)
     else:
         run_planner = planner
 
@@ -523,6 +546,7 @@ def evaluate(
                 "checks": [],
                 "revisions": 0,
                 "unresolved": [],
+                "critic_setting": critic_setting,
             }
             seconds = 0.0
         after = quota_count() if mode == "live" else 0
@@ -540,6 +564,7 @@ def evaluate(
         _save(
             partial_path, mode, no_retrieval, results, stopped=False,
             no_query_ranking=no_query_ranking, stamp=stamp, selected_ids=selected_ids,
+            critic_setting=critic_setting,
         )
     attempted = {row["id"] for row in results if row.get("id") in selected_ids}
     if selected_ids - attempted:
@@ -552,6 +577,7 @@ def evaluate(
     _save(
         final_path, mode, no_retrieval, results, stopped_at_cap,
         no_query_ranking=no_query_ranking, stamp=stamp, selected_ids=selected_ids,
+        critic_setting=critic_setting,
     )
     return results, stopped_at_cap
 
@@ -704,6 +730,66 @@ def _print_comparison(rules_rows: list[dict[str, Any]], llm_rows: list[dict[str,
     print("Interest coverage uses the same word list the rules planner ranks with, so it is biased toward rules.")
 
 
+CRITIC_COMPARISON_METRICS = (
+    ("Interest coverage", "interest_coverage", "higher", 0.05, "percent"),
+    ("Stops with a real area", "real_area_stop_rate", "higher", 0.05, "percent"),
+    ("Distinct real areas per day", "mean_distinct_areas_per_day", "higher", 0.5, "number"),
+    ("Duplicate stops per plan", "mean_duplicate_stops_per_plan", "lower", 0.1, "number"),
+    ("Stop kind variety", "stop_kind_variety", "higher", 0.05, "percent"),
+    ("Real calls per trip", "mean_real_model_calls", "lower", 0.25, "number"),
+    ("Tokens per drafted trip", "mean_tokens_per_drafted_trip", "lower", 100.0, "number"),
+)
+
+
+def _multi_winner(values: dict[str, float], direction: str, threshold: float) -> str:
+    """Name the best setting only when it clearly beats the runner-up."""
+    if len(values) < 2:
+        return "unclear"
+    ordered = sorted(values.items(), key=lambda item: item[1], reverse=direction == "higher")
+    _, best_value = ordered[0]
+    runner_value = ordered[1][1]
+    if abs(best_value - runner_value) < threshold:
+        return "unclear"
+    return ordered[0][0]
+
+
+def _print_critic_comparison(settings_rows: dict[str, list[dict[str, Any]]]) -> None:
+    """Compare critic settings on the trips drafted under every setting."""
+    drafts_by_setting = {
+        setting: {row["id"]: row for row in rows if _drafted(row)}
+        for setting, rows in settings_rows.items()
+    }
+    print("\nCritic comparison")
+    if len(drafts_by_setting) < 2:
+        print("Only one critic setting has saved results; comparison skipped.")
+        return
+    shared_ids = set.intersection(*(set(rows) for rows in drafts_by_setting.values()))
+    if not shared_ids:
+        print("No trips were drafted under every critic setting; comparison skipped.")
+        return
+    print(f"Shared drafted trips: {len(shared_ids)}")
+    summaries = {
+        setting: summarize([rows[trip_id] for trip_id in sorted(shared_ids)])
+        for setting, rows in drafts_by_setting.items()
+    }
+    settings = sorted(summaries)
+    print("| Metric | " + " | ".join(settings) + " | Clearly better |")
+    print("|---|" + "---:|" * (len(settings) + 1))
+    for label, key, direction, threshold, style in CRITIC_COMPARISON_METRICS:
+        values = {setting: summaries[setting].get(key, 0.0) for setting in settings}
+        winner = _multi_winner(values, direction, threshold)
+        render = (lambda value: f"{value:.1%}") if style == "percent" else (lambda value: f"{value:.2f}")
+        cells = " | ".join(render(values[setting]) for setting in settings)
+        print(f"| {label} | {cells} | {winner} |")
+    applied = {setting: summaries[setting]["mean_swaps_applied_per_plan"] for setting in settings}
+    rejected = {setting: summaries[setting]["mean_swaps_rejected_per_plan"] for setting in settings}
+    print("| Swaps applied per plan | " + " | ".join(f"{applied[s]:.2f}" for s in settings) + " | not scored |")
+    print("| Swaps rejected per plan | " + " | ".join(f"{rejected[s]:.2f}" for s in settings) + " | not scored |")
+    print("A swap count is reported but not scored: more swaps is not better or worse on its own.")
+    print("Interest coverage uses the same word list the rules critic reads, so it is biased toward the rules setting.")
+    print("Cached answers hide timing and tokens, and the sample is small.")
+
+
 def _print_paired_comparison(
     retrieval_rows: list[dict[str, Any]], no_retrieval_rows: list[dict[str, Any]]
 ) -> None:
@@ -745,7 +831,8 @@ def main(argv: list[str] | None = None) -> int:
         "_no_retrieval" if args.no_retrieval
         else "_no_query_ranking" if args.no_query_ranking else ""
     )
-    output_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}.json"
+    critic_suffix = "" if args.critic == DEFAULT_PLANNER_CRITIC else f"_critic_{args.critic}"
+    output_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}{critic_suffix}.json"
     trips = json.loads(TRIPS_PATH.read_text(encoding="utf-8"))
     trips = select_trips(trips, args.only, args.max_trips)
     selected_ids = {trip["id"] for trip in trips}
@@ -754,7 +841,7 @@ def main(argv: list[str] | None = None) -> int:
     results, stopped = evaluate(
         trips, mode, args.no_retrieval, output_path, planner_name=args.planner,
         resume=args.resume, fresh=args.fresh, no_query_ranking=args.no_query_ranking,
-        pause_seconds=args.pause_seconds,
+        pause_seconds=args.pause_seconds, critic_setting=args.critic,
     )
     reported = [row for row in results if row.get("id") in selected_ids]
     terminal_ids = {
@@ -790,6 +877,22 @@ def main(argv: list[str] | None = None) -> int:
             _print_comparison(reported, other_rows)
         else:
             _print_comparison(other_rows, reported)
+    settings_rows = {args.critic: results}
+    for setting in CRITIC_SETTINGS:
+        if setting == args.critic:
+            continue
+        suffix = "" if setting == DEFAULT_PLANNER_CRITIC else f"_critic_{setting}"
+        setting_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}{suffix}.json"
+        setting_rows = _read_existing(setting_path, mode, args.no_retrieval, args.no_query_ranking)
+        if mode == "live":
+            setting_rows = _merge_results(
+                setting_rows,
+                _read_existing(_partial_path(setting_path), mode, args.no_retrieval, args.no_query_ranking),
+            )
+        if setting_rows:
+            settings_rows[setting] = setting_rows
+    if len(settings_rows) >= 2:
+        _print_critic_comparison(settings_rows)
     if args.no_query_ranking:
         return 0
     paired_suffix = f"_{args.planner}" + ("" if args.no_retrieval else "_no_retrieval") + ".json"

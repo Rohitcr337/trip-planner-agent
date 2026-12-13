@@ -13,6 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from backend.app.critic import CRITIC_SETTINGS, DEFAULT_PLANNER_CRITIC
 from backend.app.graph import nodes
 from backend.app.graph.build import planning_graph
 from backend.app.graph.state import TripState
@@ -37,7 +38,30 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-weather", action="store_true", help="Skip the optional weather lookup")
     parser.add_argument("--debug-save", action="store_true", help="Save raw model text when a response cannot be parsed")
     parser.add_argument("--no-cache", action="store_true", help="Do not read or write model response cache")
+    parser.add_argument(
+        "--critic", choices=CRITIC_SETTINGS, default=DEFAULT_PLANNER_CRITIC,
+        help="Optional critic round after the hard checks (off, rules or llm).",
+    )
     return parser
+
+
+def _print_critic(
+    review: dict[str, Any] | None, output: Callable[..., Any] = print
+) -> None:
+    """Print a one-line critic summary without prompts, keys or user text."""
+    if not isinstance(review, dict):
+        return
+    setting = review.get("setting") or DEFAULT_PLANNER_CRITIC
+    if review.get("skipped"):
+        output(f"Critic {setting}: skipped ({review['skipped']})")
+        return
+    if setting == DEFAULT_PLANNER_CRITIC:
+        output("Critic: off")
+        return
+    applied = len(review.get("applied") or [])
+    rejected = len(review.get("rejected") or [])
+    issues = len(review.get("issues") or [])
+    output(f"Critic {setting}: {issues} issues, {applied} swaps applied, {rejected} rejected")
 
 
 def _print_result(
@@ -84,6 +108,7 @@ def _print_result(
     for check in state.get("checks", []):
         label = "PASS" if check.get("passed") else "FAIL"
         output(f"{label} {check.get('name')}: {check.get('reason')}")
+    _print_critic(state.get("critic_review"), output)
     output(f"Revisions: {state.get('revisions', 0)}")
     output(f"Real model calls: {real_model_calls}")
     unresolved = state.get("unresolved") or []
@@ -153,6 +178,7 @@ def run_trip(
             "fake_model": fake_model if args.offline else None,
             "debug_save": bool(getattr(args, "debug_save", False)),
             "no_cache": bool(getattr(args, "no_cache", False)),
+            "critic_setting": getattr(args, "critic", DEFAULT_PLANNER_CRITIC),
         }
         result = planning_graph.invoke(initial_state)
     finally:

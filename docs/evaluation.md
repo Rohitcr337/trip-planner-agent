@@ -125,6 +125,41 @@ Each row records `planned`, `checks_failed`, `infeasible_budget`, or `no_draft`;
 
 Live evaluation will not start another trip when fewer than `CALLS_PER_TRIP_ESTIMATE` (3 by default) calls remain under the global daily cap. If the cap is hit during a trip, completed rows remain in the partial file for the next run. Live mode can spend model quota; the recorded live runs above are complete for their selected trips, but many answers came from cache so provider token and call figures are partial.
 
+## Comparing critic settings
+
+`--critic off|rules|llm` (default `off`) selects the optional critic round that runs after a draft passes the hard checks. `off` leaves the draft unchanged. `rules` is deterministic and makes no model call: it looks for requested interests no stop covers and the lowest-ranked stop of the most crowded area, then proposes swaps using the best uncovered candidates. `llm` asks the model for a small, strict-JSON verdict and swap list, under the same provider order, time budget, cooldown and daily quota as the rest of the plan. The editor then applies at most `MAX_CRITIC_SWAPS` swaps and keeps the edited plan only when every previously-passing check still passes and no stop or excerpt is duplicated; otherwise it keeps the original draft and records why. There is at most one critic round per plan.
+
+`scripts/run_trip.py` takes the same `--critic` flag. `scripts/eval_trips.py` writes one file per setting: the default writes `eval/results_<planner>.json`, and each other setting writes `eval/results_<planner>_critic_<setting>.json`, so settings are compared without overwriting one another. When results for two or more settings exist, the command prints a "Critic comparison" table over only the trips drafted under every setting, and marks a winner for a metric only when the best setting beats the runner-up by a clarity threshold (0.05 for shares, 0.5 for areas per day, 0.1 for duplicates, 0.25 for calls, 100 for tokens). `scripts/make_review_sheet.py` can add a critic variant to the blind sheet with `--variant LABEL=PATH`, and `scripts/score_review.py` scores the extra labels.
+
+Each row records these critic metrics:
+
+- **Interest coverage:** the share used elsewhere in this report; see the bias note below.
+- **Stops with a real area and distinct real areas per day:** area labels as defined above.
+- **Duplicate stops per plan:** repeated normalized stop names within one itinerary.
+- **Stop kind variety:** the share of distinct stop kinds (sight, activity, food) among a trip's stops. A higher share means less repetition, not necessarily a better mix.
+- **Swaps applied and rejected:** how many critic swaps the editor accepted or turned down. These are printed but not scored, because more swaps is not better or worse on its own.
+- **Real calls and tokens:** counted model calls and provider-reported tokens per drafted trip.
+
+Interest coverage is biased toward the `rules` setting because it reads the same word list the rules critic uses. The sample is small, and cached answers hide timing and token use.
+
+### Recorded offline comparison
+
+Both settings were run offline on the 18-trip dataset; 16 trips drafted under both, and the numbers cover those shared trips. This is a plumbing and repeatability check, not a measure of real model quality; the `llm` critic was not run live for this record.
+
+| Metric | off | rules | Clearly better |
+|---|---:|---:|---|
+| Interest coverage | 87.5% | 93.8% | rules |
+| Stops with a real area | 8.2% | 8.2% | unclear |
+| Distinct real areas per day | 0.20 | 0.20 | unclear |
+| Duplicate stops per plan | 0.00 | 0.00 | unclear |
+| Stop kind variety | 38.3% | 40.2% | unclear |
+| Real calls per trip | 0.00 | 0.00 | unclear |
+| Tokens per drafted trip | 0 | 0 | unclear |
+| Swaps applied per plan | 0.00 | 0.13 | not scored |
+| Swaps rejected per plan | 0.00 | 0.00 | not scored |
+
+The rules critic applied 2 swaps across the 16 plans and rejected none; every edited plan kept all checks passing. It clearly raised interest coverage over `off`, while the other metrics did not separate clearly at this sample size.
+
 ## Pacing, selection and token budget
 
 Live runs share a free-tier allowance, so the command accepts a few controls that keep a run inside it:

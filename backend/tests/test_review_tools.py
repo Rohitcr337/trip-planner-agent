@@ -45,6 +45,57 @@ def test_review_sheet_requires_ten_shared_plans():
         build_review_sheet([_row(1, "rules", "A")], [_row(1, "llm", "B")])
 
 
+def test_review_sheet_includes_extra_critic_variants():
+    rules = [_row(i, "rules", f"Sample Place {i}") for i in range(12)]
+    llm = [_row(i, "llm", f"Sample Place {i}") for i in range(12)]
+    critic = [_row(i, "rules", f"Sample Place {i}") for i in range(12)]
+    sheet, key = build_review_sheet(rules, llm, seed=5, variants={"critic_rules": critic})
+    assert sheet.count("### Plan A") == 10
+    assert sheet.count("### Plan B") == 10
+    assert sheet.count("### Plan C") == 10
+    assert "Your choice (A or B or C): ____________________" in sheet
+    for mapping in key["trips"].values():
+        assert set(mapping) == {"A", "B", "C"}
+        assert set(mapping.values()) == {"rules", "llm", "critic_rules"}
+
+
+def test_score_sheet_counts_preferences_across_three_variants():
+    sheet = "## Trip one\nYour choice (A or B or C): C\n"
+    key = {"trips": {"one": {"A": "rules", "B": "llm", "C": "critic_rules"}}}
+    result = score_reviews(sheet, key)
+    assert result["rules_preferred"] == 0
+    assert result["llm_preferred"] == 0
+    assert result["preferred"] == {"critic_rules": 1}
+    assert result["scored"] == 1
+
+
+def test_make_review_sheet_cli_accepts_a_critic_variant(tmp_path):
+    rules_path = tmp_path / "rules.json"
+    llm_path = tmp_path / "llm.json"
+    variant_path = tmp_path / "critic.json"
+    rules_path.write_text(json.dumps({"results": [_row(i, "rules", f"Guide Place {i}") for i in range(10)]}), encoding="utf-8")
+    llm_path.write_text(json.dumps({"results": [_row(i, "llm", f"Model Place {i}") for i in range(10)]}), encoding="utf-8")
+    variant_path.write_text(json.dumps({"results": [_row(i, "rules", f"Critic Place {i}") for i in range(10)]}), encoding="utf-8")
+    sheet_path = tmp_path / "review.md"
+    key_path = tmp_path / "key.json"
+    assert make_main([
+        "--rules", str(rules_path), "--llm", str(llm_path),
+        "--sheet", str(sheet_path), "--key", str(key_path),
+        "--variant", f"critic_rules={variant_path}",
+    ]) == 0
+    key = json.loads(key_path.read_text(encoding="utf-8"))
+    assert all(len(mapping) == 3 for mapping in key["trips"].values())
+    assert "Plan C" in sheet_path.read_text(encoding="utf-8")
+
+
+def test_make_review_sheet_rejects_reserved_variant_labels(tmp_path):
+    with pytest.raises(SystemExit):
+        make_main([
+            "--rules", str(tmp_path / "rules.json"), "--llm", str(tmp_path / "llm.json"),
+            "--variant", "rules=whatever.json",
+        ])
+
+
 def test_score_sheet_counts_preferences_and_unanswered_trips():
     rules = [_row(i, "rules", f"Guide Place {i}") for i in range(10)]
     llm = [_row(i, "llm", f"Model Place {i}") for i in range(10)]

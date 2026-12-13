@@ -59,6 +59,11 @@ def test_summary_metrics_use_completed_trip_values():
         "mean_duplicate_stops_per_plan": 0.0,
         "stops_without_kind": 0,
         "stop_kind_missing_rate": 0.0,
+        "stop_kind_variety": 0.0,
+        "swaps_applied": 0,
+        "swaps_rejected": 0,
+        "mean_swaps_applied_per_plan": 0.0,
+        "mean_swaps_rejected_per_plan": 0.0,
         "checks_passed_rate": 0.0,
         "all_checks_passed_rate": 1.0,
         "interest_coverage": 0.0,
@@ -749,6 +754,89 @@ def test_record_reports_real_area_coverage():
     assert row["real_area_stops"] == 1
     assert row["real_area_stop_rate"] == 0.25
     assert row["distinct_areas_per_day"] == [1, 0]
+
+
+def test_parser_supports_critic_setting():
+    parser = eval_trips.build_parser()
+    assert parser.parse_args([]).critic == "off"
+    assert parser.parse_args(["--critic", "rules"]).critic == "rules"
+    assert parser.parse_args(["--critic", "llm"]).critic == "llm"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--critic", "sometimes"])
+
+
+def test_record_reports_stop_kind_variety_and_critic_swaps():
+    state = _state(stops=[
+        {"name": "Fort", "kind": "sight", "est_cost_inr": 1},
+        {"name": "Cafe", "kind": "food", "est_cost_inr": 1},
+        {"name": "Second fort", "kind": "sight", "est_cost_inr": 1},
+    ])
+    state["critic_setting"] = "rules"
+    state["critic_review"] = {
+        "setting": "rules",
+        "applied": [{"remove": 3, "add": 5}],
+        "rejected": [{"remove": 1, "add": 4}, {"remove": 2, "add": 6}],
+    }
+    row = eval_trips._record({"id": "critic", **state["request"]}, state, 1.0, 0)
+    assert row["critic"] == "rules"
+    assert row["stop_kind_variety"] == 2 / 3
+    assert row["swaps_applied"] == 1
+    assert row["swaps_rejected"] == 2
+    summary = eval_trips.summarize([row])
+    assert summary["swaps_applied"] == 1
+    assert summary["swaps_rejected"] == 2
+    assert summary["mean_swaps_applied_per_plan"] == 1.0
+    assert summary["mean_swaps_rejected_per_plan"] == 2.0
+    assert summary["stop_kind_variety"] == 2 / 3
+
+
+def test_record_critic_defaults_to_off_without_a_review():
+    state = _state()
+    row = eval_trips._record({"id": "plain", **state["request"]}, state, 1.0, 0)
+    assert row["critic"] == "off"
+    assert row["swaps_applied"] == 0
+    assert row["swaps_rejected"] == 0
+
+
+def test_critic_comparison_reports_metrics_and_names_a_clear_winner(capsys):
+    def row(trip_id, variety, applied):
+        return {
+            "id": trip_id, "status": "planned", "plan": {"days": [{"day": 1, "stops": [
+                {"name": "Stop", "area": "Amer", "kind": "sight"},
+            ]}]},
+            "destination": "Jaipur", "all_checks_passed": True, "revisions": 0,
+            "unverified_stops": 0, "stops_per_day": [1], "seconds": 1.0,
+            "real_model_calls": 0, "checks": {"budget": True}, "checks_passed_rate": 1.0,
+            "interest_coverage": 0.0, "distinct_areas_per_day": [1],
+            "estimate_budget_ratio": 0.5, "duplicate_stops": 0, "stops_without_kind": 0,
+            "stop_kind_variety": variety, "swaps_applied": applied, "swaps_rejected": 0,
+        }
+
+    eval_trips._print_critic_comparison({
+        "off": [row("trip", 0.2, 0)],
+        "rules": [row("trip", 0.9, 1)],
+    })
+    output = capsys.readouterr().out
+    assert "Critic comparison" in output
+    assert "Shared drafted trips: 1" in output
+    assert "| Metric | off | rules | Clearly better |" in output
+    assert "Stop kind variety" in output
+    assert "Swaps applied per plan" in output
+    assert "not scored" in output
+    assert "biased toward the rules setting" in output
+
+
+def test_critic_comparison_skips_when_only_one_setting_has_results(capsys):
+    eval_trips._print_critic_comparison({
+        "off": [{
+            "id": "solo", "status": "planned", "plan": {"days": [{"day": 1, "stops": []}]},
+            "all_checks_passed": True, "revisions": 0, "unverified_stops": 0,
+            "stops_per_day": [0], "seconds": 1.0,
+        }],
+    })
+    output = capsys.readouterr().out
+    assert "Critic comparison" in output
+    assert "comparison skipped" in output
 
 
 def test_area_winner_requires_80_percent_real_area_coverage(capsys):

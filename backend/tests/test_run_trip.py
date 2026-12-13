@@ -5,7 +5,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.run_trip import build_parser, run_trip
+import pytest
+
+from scripts.run_trip import build_parser, run_trip, _print_critic
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RUN_SCRIPT = PROJECT_ROOT / "scripts" / "run_trip.py"
@@ -39,6 +41,39 @@ def test_arguments_default_to_offline_and_parse_trip_options():
     assert args.start_date == "2026-12-01"
     assert args.debug_save is False
     assert args.no_cache is False
+    assert args.critic == "off"
+
+
+def test_critic_flag_accepts_each_setting_and_rejects_unknown():
+    parser = build_parser()
+    for setting in ("off", "rules", "llm"):
+        args = parser.parse_args([
+            "--city", "Jaipur", "--days", "1", "--budget", "5000",
+            "--interests", "history", "--critic", setting,
+        ])
+        assert args.critic == setting
+    with pytest.raises(SystemExit):
+        parser.parse_args([
+            "--city", "Jaipur", "--days", "1", "--budget", "5000",
+            "--interests", "history", "--critic", "later",
+        ])
+
+
+def test_critic_summary_lines_hide_internals_and_report_swaps():
+    lines = []
+    _print_critic({
+        "setting": "rules", "issues": [{"type": "coverage"}],
+        "applied": [{"remove": 2, "add": 5}], "rejected": [],
+    }, lines.append)
+    assert lines == ["Critic rules: 1 issues, 1 swaps applied, 0 rejected"]
+
+    lines.clear()
+    _print_critic({"setting": "off", "applied": [], "rejected": []}, lines.append)
+    assert lines == ["Critic: off"]
+
+    lines.clear()
+    _print_critic({"setting": "llm", "skipped": "the daily cap was reached"}, lines.append)
+    assert lines == ["Critic llm: skipped (the daily cap was reached)"]
 
 
 def test_llm_planner_requires_explicit_live_mode():

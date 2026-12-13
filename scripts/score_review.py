@@ -15,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
 DEFAULT_SHEET = PROJECT_ROOT / "eval" / "review_sheet.md"
 DEFAULT_KEY = PROJECT_ROOT / "eval" / "review_key.json"
 _TRIP = re.compile(r"(?m)^## Trip ([^\r\n]+)\s*$")
-_CHOICE = re.compile(r"(?m)^Your choice \(A or B\):\s*([AB])\s*$")
+_CHOICE = re.compile(r"(?m)^Your choice \(([A-Z](?: or [A-Z])*)\):\s*([A-Z])\s*$")
 
 
 def read_choices(sheet: str) -> dict[str, str]:
@@ -26,23 +26,25 @@ def read_choices(sheet: str) -> dict[str, str]:
         section = sheet[match.end():end]
         choice = _CHOICE.search(section)
         if choice:
-            choices[match.group(1).strip()] = choice.group(1)
+            choices[match.group(1).strip()] = choice.group(2)
     return choices
 
 
 def score_reviews(sheet: str, key: dict[str, Any]) -> dict[str, Any]:
     choices = read_choices(sheet)
-    totals = {"rules": 0, "llm": 0}
+    totals: dict[str, int] = {}
     scored = 0
     for trip_id, choice in choices.items():
         mapping = key.get("trips", {}).get(trip_id, {})
         planner = mapping.get(choice)
-        if planner in totals:
-            totals[planner] += 1
-            scored += 1
+        if planner is None:
+            continue
+        totals[planner] = totals.get(planner, 0) + 1
+        scored += 1
     return {
-        "rules_preferred": totals["rules"],
-        "llm_preferred": totals["llm"],
+        "rules_preferred": totals.get("rules", 0),
+        "llm_preferred": totals.get("llm", 0),
+        "preferred": totals,
         "scored": scored,
         "unscored": max(len(key.get("trips", {})) - scored, 0),
     }
@@ -62,6 +64,9 @@ def main(argv: list[str] | None = None) -> int:
     result = score_reviews(sheet, key)
     print(f"Rules preferred: {result['rules_preferred']}")
     print(f"LLM preferred: {result['llm_preferred']}")
+    for label, count in sorted(result["preferred"].items()):
+        if label not in {"rules", "llm"}:
+            print(f"{label} preferred: {count}")
     print(f"Unscored trips: {result['unscored']}")
     return 0
 
