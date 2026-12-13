@@ -3,8 +3,8 @@ import { approveTrip, createTrip } from "../api.js";
 import { useAuth } from "./AuthProvider.jsx";
 
 const EMPTY = { status: "idle", tripId: null, message: "", error: "" };
-const DEMO_SAVE_NOTICE = "Create a free account to save sample plans.";
-const DEMO_SAVED_MESSAGE = "Sample plan saved. Saved plans in this public preview are stored temporarily and may be reset.";
+const DEMO_SAVE_NOTICE = "Create a free account to save plans. This is a public preview: use any email address.";
+const DEMO_SAVED_MESSAGE = "Plan saved.";
 
 export default function SavePlanActions({ request, result, formChanged = false }) {
   const { user, openSignIn } = useAuth();
@@ -70,14 +70,19 @@ export default function SavePlanActions({ request, result, formChanged = false }
   const disabled = busy || formChanged;
   if (save.status === "saved" || save.status === "discarded") {
     return (
-      <p role="status" className="rounded-card bg-surface p-4 text-small text-success">
-        {save.message}
-        {save.status === "saved" && (
-          <a className="ml-2 text-primary underline underline-offset-2" href="#/trips">
-            {isDemo ? "Open My trips." : "View My trips"}
-          </a>
+      <div className="rounded-card bg-surface p-4 text-small">
+        <p role="status" className="text-success">
+          {save.message}{save.status === "saved" ? " " : null}
+          {save.status === "saved" && (
+            <a className="text-primary underline underline-offset-2" href="#/trips">
+              {isDemo ? "Open My trips." : "View My trips"}
+            </a>
+          )}
+        </p>
+        {save.status === "saved" && isDemo && (
+          <p className="mt-2 text-text-muted">Saved plans in this public preview are stored temporarily and may be reset.</p>
         )}
-      </p>
+      </div>
     );
   }
 
@@ -93,7 +98,7 @@ export default function SavePlanActions({ request, result, formChanged = false }
           onClick={() => savePlan()}
           className="inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-4 text-small font-semibold text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-text-muted"
         >
-          {busy ? save.message : save.status === "error" ? "Retry" : isDemo ? "Save sample plan" : "Approve and save"}
+          {busy ? save.message : save.status === "error" ? "Retry" : isDemo ? "Save plan" : "Approve and save"}
         </button>
         {save.status === "idle" && (
           <button

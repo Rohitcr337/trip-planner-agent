@@ -64,7 +64,7 @@ describe("approve and save", () => {
   it("offers sample save and discard actions for a demo plan", async () => {
     await renderSignedInApp();
     await planTrip({ ...result, demo: true });
-    expect(screen.getByRole("button", { name: "Save sample plan" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save plan" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
   });
@@ -72,10 +72,10 @@ describe("approve and save", () => {
   it("saves and approves a sample plan with a sample saved message", async () => {
     await renderSignedInApp();
     await planTrip({ ...result, demo: true });
-    fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
     expect(await screen.findByRole("link", { name: "Open My trips." })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Sample plan saved.");
-    expect(screen.getByRole("status").textContent).toContain("Saved plans in this public preview are stored temporarily and may be reset.");
+    expect(screen.getByRole("status").textContent).toContain("Plan saved. Open My trips.");
+    expect(screen.getByText("Saved plans in this public preview are stored temporarily and may be reset.")).toBeTruthy();
     expect(createTrip).toHaveBeenCalledWith(expect.objectContaining({ destination: "Jaipur" }), expect.objectContaining({ demo: true }));
     expect(approveTrip).toHaveBeenCalledWith(12);
   });
@@ -87,9 +87,9 @@ describe("approve and save", () => {
     fetchOptions.mockResolvedValue({ ok: true, options: { ...options, demo_mode: true } });
     render(<App />);
     await planTrip({ ...result, demo: true });
-    fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("Create a free account to save sample plans.");
+    expect(dialog.textContent).toContain("Create a free account to save plans. This is a public preview: use any email address.");
     expect(dialog.textContent).toContain("Saved plans in this public preview are stored temporarily and may be reset.");
     expect(await screen.findByText("Your email is used only to sign in; passwords are stored hashed.")).toBeTruthy();
     if (switchLabel) fireEvent.click(within(dialog).getByRole("button", { name: switchLabel }));
@@ -105,7 +105,7 @@ describe("approve and save", () => {
     await renderSignedInApp();
     createTrip.mockResolvedValueOnce({ ok: false, status: 409, message: "Sample plan limit reached. Delete a saved sample plan to add another." });
     await planTrip({ ...result, demo: true });
-    fireEvent.click(screen.getByRole("button", { name: "Save sample plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Sample plan limit reached. Delete a saved sample plan to add another.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
