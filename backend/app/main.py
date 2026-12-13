@@ -1,4 +1,4 @@
-"""
+﻿"""
 main.py — FastAPI application entry point.
 
 Endpoints:
@@ -23,13 +23,14 @@ from starlette.responses import FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.auth import Credentials, CurrentUser, current_user, login, logout, register
+from backend.app import critic
 from backend.app.graph.build import intake_graph, planning_graph
 from backend.app.graph.state import TripState
 from backend.app.fake_model import create_fake_model
 from backend.app.checks import trip_cost_breakdown
 from backend.app.itinerary import attach_weather
 from backend.app.llm import ModelUnavailableError, ask
-from backend.app.mode import demo_mode_enabled, demo_mode_status
+from backend.app.mode import demo_mode_enabled, demo_mode_status, model_key_configured
 from backend.app.quota import (
     ModelCallLimitReached,
     UserModelCallLimitReached,
@@ -375,8 +376,15 @@ def _planning_event_stream(
     request: TripRequest,
     demo: bool = False,
     remaining_calls: int | None = None,
+    *,
+    critic_flag: bool = False,
+    user_id: int | None = None,
+    live: bool = False,
 ) -> Iterator[str]:
     fake_model = create_fake_model(request.model_dump()) if demo else None
+    critic_setting = critic.resolve_critic_setting(
+        critic_flag, signed_in=user_id is not None, live=live,
+    )
     initial_state: TripState = {
         "user_input": request.model_dump(),
         "request": request.model_dump(),
@@ -388,6 +396,9 @@ def _planning_event_stream(
         "checks": [],
         "unresolved": [],
         "fake_model": fake_model,
+        "critic_review": None,
+        "critic_setting": critic_setting,
+        "user_id": user_id,
     }
     current = dict(initial_state)
     previous = time.perf_counter()
@@ -416,6 +427,7 @@ def _planning_event_stream(
                 "checks": current.get("checks", []),
                 "revisions": current.get("revisions", 0),
                 "unresolved": current.get("unresolved", []),
+                "critic": current.get("critic_review"),
                 "avoid": request.avoid,
                 "costs_are_estimates": True,
                 "demo": demo,
@@ -464,6 +476,7 @@ def _planning_event_stream(
             "checks": current.get("checks", []),
             "revisions": current.get("revisions", 0),
             "unresolved": current.get("unresolved", []),
+            "critic": current.get("critic_review"),
             "avoid": request.avoid,
             "costs_are_estimates": True,
             "demo": demo,
@@ -545,8 +558,10 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     demo = demo_mode_enabled()
     remaining_calls = None
+    user_id = None
     if not demo:
         user = current_user(authorization)
+        user_id = user["id"]
         if limit_reached():
             raise HTTPException(
                 status_code=429,
@@ -556,8 +571,16 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
             remaining_calls = record_user_model_call(user["id"])
         except UserModelCallLimitReached as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
+    critic_flag = bool(request.get("critic")) if isinstance(request, dict) else False
     return StreamingResponse(
-        _planning_event_stream(validated_request, demo=demo, remaining_calls=remaining_calls),
+        _planning_event_stream(
+            validated_request,
+            demo=demo,
+            remaining_calls=remaining_calls,
+            critic_flag=critic_flag,
+            user_id=user_id,
+            live=model_key_configured() and not demo,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

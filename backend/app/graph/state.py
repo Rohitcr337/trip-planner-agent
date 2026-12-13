@@ -55,6 +55,15 @@ class TripState(TypedDict):
     # Optional request-local deterministic responder used by offline runs.
     fake_model: Any | None
 
+    # Optional critic round: setting, verdict, issues and swap outcome.
+    critic_review: dict | None
+
+    # Critic setting for this run (off, rules or llm); falls back to PLANNER_CRITIC.
+    critic_setting: str | None
+
+    # Signed-in user id used to keep critic calls inside the per-user daily limit.
+    user_id: int | None
+
     # Safe, provider-only explanation when model output cannot produce a draft.
     draft_error: str | None
     draft_failure_type: str | None

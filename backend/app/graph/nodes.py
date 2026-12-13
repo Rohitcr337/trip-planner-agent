@@ -1,4 +1,4 @@
-"""
+﻿"""
 graph/nodes.py — one function per graph node.
 
 Every node receives the full TripState and returns a dict of keys to update.
@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from backend.app.checks import run_checks
 from backend.app.costs import estimate_stop_cost, load_costs, minimum_fixed_cost
+from backend.app import critic
 from backend.app.fake_model import (
     _clean_excerpt, build_candidate_pool, excerpt_for_stop,
 )
@@ -35,6 +36,9 @@ from backend.app.llm import (
     last_model_info,
     mark_last_call_outcome,
     reset_call_diagnostics,
+)
+from backend.app.quota import (
+    ModelCallLimitReached, UserModelCallLimitReached, record_user_model_call,
 )
 from backend.app.query_expansions import expand_query
 from backend.app.retrieve import (
@@ -610,6 +614,55 @@ def _optional_id_list(value: Any, path: str, notes: list[str]) -> list[int]:
     return sorted(set(ids))
 
 
+def _candidate_kind(candidate: dict[str, Any]) -> str | None:
+    """Resolve a candidate's stop kind from its guide section or name."""
+    return candidate.get("kind") or kind_from_name(
+        f"{candidate.get('name', '')} {candidate.get('description', '')} {candidate.get('excerpt', '')}"
+    )
+
+
+def _excerpt_key(value: Any) -> str:
+    """Normalise an excerpt so repeated excerpts can be spotted."""
+    return re.sub(
+        r"[^a-z0-9]+", " ", _clean_excerpt(str(value), MAX_EXCERPT_CHARS).casefold()
+    ).strip()
+
+
+def _candidate_stop(
+    candidate: dict[str, Any],
+    candidate_id: int,
+    costs: dict[str, Any],
+    position: int,
+    *,
+    notes: str = "",
+    outdoor: bool | None = None,
+) -> dict[str, Any] | None:
+    """Complete one stop from guide candidate data exactly as drafting does."""
+    kind = _candidate_kind(candidate)
+    if kind not in DURATION_MINUTES_BY_KIND:
+        return None
+    passage_id = int(candidate["passage_id"])
+    return {
+        "name": candidate["name"],
+        "candidate_id": candidate_id,
+        "area": candidate["area"],
+        "kind": kind,
+        "outdoor": outdoor,
+        "passage_ids": [passage_id],
+        "notes": str(notes).strip(),
+        "time_slot": TIME_SLOTS_BY_POSITION[
+            min(position, len(TIME_SLOTS_BY_POSITION) - 1)
+        ],
+        "duration_minutes": DURATION_MINUTES_BY_KIND[kind],
+        "est_cost_inr": estimate_stop_cost(kind, costs),
+        "sources": [Source.model_validate(candidate["source"]).model_dump()],
+        "unverified": False,
+        "excerpt": _clean_excerpt(str(candidate.get("excerpt", "")), MAX_EXCERPT_CHARS),
+        "lat": None,
+        "lon": None,
+    }
+
+
 def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[str]]:
     """Validate the compact model reply and fill system-owned itinerary fields."""
     request = state.get("request") or {}
@@ -665,13 +718,9 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 if type(candidate_id) is not int or candidate_id not in candidates_by_id:
                     continue
                 candidate = candidates_by_id[candidate_id]
-                candidate_kind = candidate.get("kind") or kind_from_name(
-                    f"{candidate.get('name', '')} {candidate.get('description', '')} {candidate.get('excerpt', '')}"
-                )
-                if candidate_kind not in DURATION_MINUTES_BY_KIND:
+                if _candidate_kind(candidate) not in DURATION_MINUTES_BY_KIND:
                     continue
-                excerpt = _clean_excerpt(str(candidate.get("excerpt", "")), MAX_EXCERPT_CHARS)
-                excerpt_key = re.sub(r"[^a-z0-9]+", " ", excerpt.casefold()).strip()
+                excerpt_key = _excerpt_key(candidate.get("excerpt", ""))
                 duplicate_reason = None
                 if candidate_id in used_candidate_ids:
                     duplicate_reason = f"Day {day_index}, {candidate['name']} reuses candidate {candidate_id}."
@@ -686,31 +735,15 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                     raw_stop.get("notes"), f"{path}.notes", optional_notes
                 )
                 outdoor = raw_stop.get("outdoor")
-                if outdoor is not None and type(outdoor) is not bool:
+                if type(outdoor) is not bool:
                     outdoor = None
                 used_candidate_ids.add(candidate_id)
                 if excerpt_key:
                     seen_candidate_excerpts.add(excerpt_key)
-                passage_id = int(candidate["passage_id"])
-                completed_stops.append({
-                    "name": candidate["name"],
-                    "candidate_id": candidate_id,
-                    "area": candidate["area"],
-                    "kind": candidate_kind,
-                    "outdoor": outdoor,
-                    "passage_ids": [passage_id],
-                    "notes": notes.strip(),
-                    "time_slot": TIME_SLOTS_BY_POSITION[
-                        min(len(completed_stops), len(TIME_SLOTS_BY_POSITION) - 1)
-                    ],
-                    "duration_minutes": DURATION_MINUTES_BY_KIND[candidate_kind],
-                    "est_cost_inr": estimate_stop_cost(candidate_kind, costs),
-                    "sources": [Source.model_validate(candidate["source"]).model_dump()],
-                    "unverified": False,
-                    "excerpt": excerpt,
-                    "lat": None,
-                    "lon": None,
-                })
+                completed_stops.append(_candidate_stop(
+                    candidate, candidate_id, costs, len(completed_stops),
+                    notes=notes, outdoor=outdoor,
+                ))
                 continue
             name = raw_stop.get("name")
             if not isinstance(name, str) or not name.strip():
@@ -881,6 +914,232 @@ def check_node(state: TripState) -> TripState:
     result["feedback"] = feedback
     result["candidate_issue_revision_done"] = candidate_issue_revision_done or bool(candidate_issues)
     _log("check", "draft", f"{len(feedback)} failing checks", time.perf_counter() - t0)
+    return result
+
+
+def _critic_record(
+    setting: str,
+    *,
+    verdict: str | None = None,
+    skipped: str | None = None,
+    issues: list | None = None,
+    swaps: list | None = None,
+) -> dict[str, Any]:
+    """One serialisable critic record shared by state, the result and saved trips."""
+    return {
+        "setting": setting,
+        "verdict": verdict,
+        "skipped": skipped,
+        "issues": list(issues or []),
+        "swaps": list(swaps or []),
+        "applied": [],
+        "rejected": [],
+    }
+
+
+def _llm_critic_reply(state: TripState, max_swaps: int) -> tuple[dict | None, str | None]:
+    """Ask the model for a critic reply through the shared path; return (payload, skip note)."""
+    request = state.get("request") or {}
+    draft = state.get("draft") or {}
+    candidates = [item for item in (state.get("candidates") or []) if isinstance(item, dict)]
+    candidates_by_id = {
+        int(item["id"]): item for item in candidates if isinstance(item.get("id"), int)
+    }
+    user_id = state.get("user_id")
+    reset_call_diagnostics()
+    try:
+        if user_id is not None:
+            record_user_model_call(int(user_id))
+        raw = _call_model(
+            critic.build_critic_prompt(state, max_swaps=max_swaps), state, json_mode=True
+        )
+        payload = critic.parse_critic_payload(
+            _extract_json(raw),
+            numbers=critic.stop_numbers(draft),
+            candidates_by_id=candidates_by_id,
+            avoid=[str(value) for value in (request.get("avoid") or [])],
+            max_swaps=max_swaps,
+        )
+        commit_response_cache()
+    except (ModelCallLimitReached, UserModelCallLimitReached):
+        discard_response_cache()
+        return None, "the daily model call limit was reached"
+    except ModelUnavailableError:
+        discard_response_cache()
+        return None, "the critic model was unavailable"
+    except (critic.CriticResponseError, ValidationError, ValueError, KeyError, json.JSONDecodeError):
+        discard_response_cache()
+        return None, "the critic reply could not be read"
+    return payload, None
+
+
+def critic_node(state: TripState) -> TripState:
+    """Optionally review a passing plan and record issues and proposed swaps."""
+    t0 = time.perf_counter()
+    result = dict(state)
+    setting = critic.effective_critic_setting(state)
+    draft = state.get("draft")
+    if setting == "off":
+        result["critic_review"] = _critic_record("off")
+        _log("critic", "off", "skipped", time.perf_counter() - t0)
+        return result
+    if not isinstance(draft, dict):
+        result["critic_review"] = _critic_record(setting, skipped="there is no draft to critique")
+        _log("critic", setting, "no draft", time.perf_counter() - t0)
+        return result
+    ready, note = critic.critic_ready(state)
+    if not ready:
+        result["critic_review"] = _critic_record(setting, skipped=note)
+        _log("critic", setting, f"skipped: {note}", time.perf_counter() - t0)
+        return result
+
+    max_swaps = critic.get_max_critic_swaps()
+    if setting == "rules":
+        payload = critic.rules_critic_result(state, max_swaps=max_swaps)
+        result["critic_review"] = _critic_record(
+            setting, verdict=payload["verdict"],
+            issues=payload["issues"], swaps=payload["swaps"],
+        )
+        _log(
+            "critic", "rules",
+            f"{payload['verdict']} ({len(payload['swaps'])} swaps)",
+            time.perf_counter() - t0,
+        )
+        return result
+
+    payload, skip_note = _llm_critic_reply(state, max_swaps)
+    if skip_note is not None:
+        result["critic_review"] = _critic_record(setting, skipped=skip_note)
+        _log("critic", "llm", f"skipped: {skip_note}", time.perf_counter() - t0)
+        return result
+    result["critic_review"] = _critic_record(
+        setting, verdict=payload["verdict"],
+        issues=payload["issues"], swaps=payload["swaps"],
+    )
+    _log(
+        "critic", "llm",
+        f"{payload['verdict']} ({len(payload['swaps'])} swaps)",
+        time.perf_counter() - t0,
+    )
+    return result
+
+
+def _duplicate_stop_reason(draft: dict[str, Any]) -> str | None:
+    """Return a reason when an edited plan repeats a stop name or an excerpt."""
+    names: set[str] = set()
+    excerpts: set[str] = set()
+    for _, _, _, _, stop in critic.iter_stops(draft):
+        name_key = re.sub(
+            r"[^a-z0-9]+", " ", str(stop.get("name") or "").casefold()
+        ).strip()
+        if name_key:
+            if name_key in names:
+                return f"the edited plan repeats the stop {stop.get('name')}"
+            names.add(name_key)
+        excerpt_key = _excerpt_key(stop.get("excerpt", ""))
+        if excerpt_key:
+            if excerpt_key in excerpts:
+                return f"the edited plan repeats the excerpt for {stop.get('name')}"
+            excerpts.add(excerpt_key)
+    return None
+
+
+def _regressed_check_reason(before: list, after: list) -> str | None:
+    """Return a reason when an edited plan fails a check that passed before."""
+    after_by_name = {
+        item.get("name"): item for item in after if isinstance(item, dict)
+    }
+    for item in before:
+        if not isinstance(item, dict) or not item.get("passed"):
+            continue
+        current = after_by_name.get(item.get("name"))
+        if current is None or current.get("passed"):
+            continue
+        return f"the swap would fail the {item.get('name')} check: {current.get('reason')}"
+    return None
+
+
+def editor_node(state: TripState) -> TripState:
+    """Apply critic swaps and keep the edited plan only if every hard check still passes."""
+    t0 = time.perf_counter()
+    result = dict(state)
+    record = dict(state.get("critic_review") or {})
+    record.setdefault("applied", [])
+    record.setdefault("rejected", [])
+    draft = state.get("draft")
+    swaps = [swap for swap in (record.get("swaps") or []) if isinstance(swap, dict)]
+    if not isinstance(draft, dict) or not swaps:
+        result["critic_review"] = record
+        _log("editor", "no swaps", "unchanged", time.perf_counter() - t0)
+        return result
+
+    candidates = [item for item in (state.get("candidates") or []) if isinstance(item, dict)]
+    candidates_by_id = {
+        int(item["id"]): item for item in candidates if isinstance(item.get("id"), int)
+    }
+    costs = (state.get("live_data") or {}).get("costs") or {}
+    edited = json.loads(json.dumps(draft))
+    swaps_by_number: dict[int, dict[str, Any]] = {}
+    for swap in swaps:
+        remove = swap.get("remove")
+        if type(remove) is int and remove not in swaps_by_number:
+            swaps_by_number[remove] = swap
+
+    replaced = 0
+    for number, day_index, stop_index, _, _ in list(critic.iter_stops(edited)):
+        swap = swaps_by_number.get(number)
+        if swap is None:
+            continue
+        candidate = candidates_by_id.get(swap.get("add"))
+        if candidate is None:
+            continue
+        new_stop = _candidate_stop(candidate, int(swap["add"]), costs, stop_index)
+        if new_stop is None:
+            continue
+        edited["days"][day_index]["stops"][stop_index] = new_stop
+        replaced += 1
+
+    edited["total_est_cost_inr"] = sum(
+        float(stop.get("est_cost_inr") or 0)
+        for day in edited.get("days", [])
+        for stop in day.get("stops", [])
+    )
+    if replaced != len(swaps_by_number):
+        reason = "the swap named a stop or candidate that is not in the plan"
+    else:
+        reason = _duplicate_stop_reason(edited)
+    if reason is None:
+        try:
+            edited = Itinerary.model_validate(edited).model_dump(mode="json")
+        except ValidationError:
+            reason = "the edited plan was not a valid itinerary"
+    if reason is None:
+        checks = run_checks({
+            "draft": edited,
+            "request": state.get("request") or {},
+            "live_data": state.get("live_data") or {},
+            "passages": state.get("passages") or [],
+        })
+        reason = _regressed_check_reason(state.get("checks") or [], checks)
+
+    if reason is not None:
+        record["applied"] = []
+        record["rejected"] = [
+            {**swap, "reason": reason} for swap in swaps_by_number.values()
+        ]
+        result["critic_review"] = record
+        result["draft"] = draft
+        _log("editor", f"{len(swaps_by_number)} swaps", f"rejected: {reason}", time.perf_counter() - t0)
+        return result
+
+    record["applied"] = list(swaps_by_number.values())
+    record["rejected"] = []
+    result["critic_review"] = record
+    result["draft"] = edited
+    _log(
+        "editor", f"{len(swaps_by_number)} swaps",
+        f"applied {len(swaps_by_number)}", time.perf_counter() - t0,
+    )
     return result
 
 

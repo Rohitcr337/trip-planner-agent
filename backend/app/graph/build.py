@@ -9,7 +9,9 @@ from langgraph.graph import END, StateGraph
 
 from backend.app.graph.nodes import (
     check_node,
+    critic_node,
     draft_node,
+    editor_node,
     fetch_node,
     intake,
     locate_node,
@@ -49,15 +51,19 @@ def build_planning_graph():
     builder.add_node("locate", locate_node)
     builder.add_node("revise", revise_node)
     builder.add_node("mark_unresolved", unresolved_node)
+    builder.add_node("critic", critic_node)
+    builder.add_node("editor", editor_node)
     builder.add_edge("fetch", "draft_itinerary")
     builder.add_edge("draft_itinerary", "locate")
     builder.add_edge("locate", "check")
     builder.add_conditional_edges(
         "check",
         _route_after_check,
-        {"end": END, "revise": "revise", "unresolved": "mark_unresolved"},
+        {"end": "critic", "revise": "revise", "unresolved": "mark_unresolved"},
     )
     builder.add_edge("revise", "locate")
+    builder.add_edge("critic", "editor")
+    builder.add_edge("editor", END)
     builder.add_edge("mark_unresolved", END)
     return builder.compile()
 
