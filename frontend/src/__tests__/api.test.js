@@ -198,9 +198,10 @@ describe("saved trip requests", () => {
     const created = { id: 17, status: "draft" };
     mockFetch(new Response(JSON.stringify(created), { status: 201 }));
     const draft = { city: "Jaipur", days: [] };
+    const trace = [{ name: "draft", kind: "model", outcome: "1 days drafted with gemini", seconds: 2.5, calls: 1 }];
     const outcome = await createTrip(
       { ...request, avoid: ["Amber Fort"] },
-      { draft, checks: [], cost_breakdown: { estimate_inr: 500 }, demo: false },
+      { draft, checks: [], cost_breakdown: { estimate_inr: 500 }, trace, demo: false },
     );
     expect(outcome).toEqual({ ok: true, status: 201, data: created });
     expect(fetch).toHaveBeenCalledWith(`${API_URL}/trips`, expect.objectContaining({
@@ -208,7 +209,7 @@ describe("saved trip requests", () => {
       headers: expect.objectContaining({ Authorization: "Bearer session-token" }),
       body: JSON.stringify({
         request,
-        result: { draft, checks: [], cost_breakdown: { estimate_inr: 500 }, demo: false },
+        result: { draft, checks: [], cost_breakdown: { estimate_inr: 500 }, trace, demo: false },
       }),
     }));
 

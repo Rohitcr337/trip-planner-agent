@@ -264,6 +264,7 @@ export function createTrip(request, result) {
         draft: result?.draft,
         checks: result?.checks || [],
         cost_breakdown: result?.cost_breakdown || {},
+        trace: result?.trace || [],
         demo: result?.demo === true,
       },
     },

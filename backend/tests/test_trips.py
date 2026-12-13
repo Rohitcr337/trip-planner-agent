@@ -85,6 +85,44 @@ def test_save_approve_list_and_delete_trip(tmp_path, monkeypatch):
     assert client.get(f"/trips/{trip['id']}", headers=headers).status_code == 404
 
 
+def test_saved_trip_keeps_the_step_trace(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {_token(client, 'one@example.com')}"}
+    trace = [
+        {"name": "draft", "kind": "model", "outcome": "1 days drafted with gemini", "seconds": 1.5, "calls": 1},
+        {"name": "hard checks", "kind": "code", "outcome": "3 of 3 checks passed", "seconds": 0.01, "calls": 0},
+    ]
+    saved = client.post("/trips", json=_body(result={"trace": trace}), headers=headers)
+    assert saved.status_code == 201
+    assert saved.json()["trace"] == trace
+    assert client.get(f"/trips/{saved.json()['id']}", headers=headers).json()["trace"] == trace
+    assert client.get("/trips", headers=headers).json()["trips"][0]["trace"] == trace
+
+
+def test_saved_trip_trace_keeps_only_the_safe_fields(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {_token(client, 'one@example.com')}"}
+    trace = [
+        {"name": "draft", "kind": "model", "outcome": "ok", "seconds": 1, "calls": 1,
+         "prompt": "secret prompt", "api_key": "sk-123", "note": "typed by the user"},
+        {"name": "step", "kind": "mystery", "outcome": "unknown kinds fall back", "seconds": -4, "calls": "2"},
+    ]
+    saved = client.post("/trips", json=_body(result={"trace": trace}), headers=headers)
+    assert saved.status_code == 201
+    assert saved.json()["trace"] == [
+        {"name": "draft", "kind": "model", "outcome": "ok", "seconds": 1.0, "calls": 1},
+        {"name": "step", "kind": "code", "outcome": "unknown kinds fall back", "seconds": 0.0, "calls": 2},
+    ]
+
+
+def test_saved_trip_without_a_trace_stores_an_empty_list(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {_token(client, 'one@example.com')}"}
+    saved = client.post("/trips", json=_body(), headers=headers)
+    assert saved.status_code == 201
+    assert saved.json()["trace"] == []
+
+
 def test_demo_mode_saves_and_approves_sample_trips(tmp_path, monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "1")
     client = _client(tmp_path, monkeypatch)

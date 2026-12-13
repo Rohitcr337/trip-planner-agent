@@ -64,6 +64,9 @@ class TripState(TypedDict):
     # Signed-in user id used to keep critic calls inside the per-user daily limit.
     user_id: int | None
 
+    # One safe entry per step or agent: name, kind, outcome, seconds, model calls.
+    trace: list[dict]
+
     # Safe, provider-only explanation when model output cannot produce a draft.
     draft_error: str | None
     draft_failure_type: str | None

@@ -343,6 +343,7 @@ def plan_intake(body: IntakeRequest):
         "checks": [],
         "unresolved": [],
         "fake_model": None,
+        "trace": [],
     }
 
     result = intake_graph.invoke(initial_state)
@@ -399,6 +400,7 @@ def _planning_event_stream(
         "critic_review": None,
         "critic_setting": critic_setting,
         "user_id": user_id,
+        "trace": [],
     }
     current = dict(initial_state)
     previous = time.perf_counter()
@@ -428,6 +430,7 @@ def _planning_event_stream(
                 "revisions": current.get("revisions", 0),
                 "unresolved": current.get("unresolved", []),
                 "critic": current.get("critic_review"),
+                "trace": current.get("trace", []),
                 "avoid": request.avoid,
                 "costs_are_estimates": True,
                 "demo": demo,
@@ -477,6 +480,7 @@ def _planning_event_stream(
             "revisions": current.get("revisions", 0),
             "unresolved": current.get("unresolved", []),
             "critic": current.get("critic_review"),
+            "trace": current.get("trace", []),
             "avoid": request.avoid,
             "costs_are_estimates": True,
             "demo": demo,

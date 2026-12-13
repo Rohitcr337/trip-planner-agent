@@ -12,6 +12,7 @@ import ItineraryTimeline from "./components/ItineraryTimeline.jsx";
 import CostSummary from "./components/CostSummary.jsx";
 import MapView from "./components/MapView.jsx";
 import ChecksPanel from "./components/ChecksPanel.jsx";
+import PlanTracePanel from "./components/PlanTracePanel.jsx";
 import SavePlanActions from "./components/SavePlanActions.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
 import EntryScreen from "./components/EntryScreen.jsx";
@@ -217,6 +218,7 @@ function Planner() {
                   {plan.status === "complete" && <SavePlanActions request={plan.request} result={plan.result} formChanged={hasFormChanges} />}
                   <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={plan.result.city_center} />
                   <ChecksPanel checks={plan.result.checks} revisions={plan.result.revisions} />
+                  <PlanTracePanel trace={plan.result.trace} />
                 </>
               )}
               <ItineraryTimeline draft={plan.result?.draft ?? null} costsAreEstimates={plan.result?.costs_are_estimates === true} unresolved={plan.result?.unresolved ?? []} status={plan.status} onSwap={plan.result ? swapStop : undefined} />

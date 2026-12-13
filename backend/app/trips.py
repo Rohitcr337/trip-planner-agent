@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from backend.app.auth import CurrentUser
 from backend.app.db import connect
+from backend.app.graph import trace as trace_log
 from backend.app.itinerary import Itinerary
 from backend.app.mode import demo_mode_enabled
 from backend.app.schemas import TripRequest
@@ -28,6 +29,7 @@ class TripResult(BaseModel):
     draft: dict[str, Any]
     checks: list[dict[str, Any]] = Field(default_factory=list)
     cost_breakdown: dict[str, Any] = Field(default_factory=dict)
+    trace: list[dict[str, Any]] = Field(default_factory=list)
     demo: bool = False
 
 
@@ -74,6 +76,7 @@ def _decode_row(row: sqlite3.Row) -> dict[str, Any]:
         "draft": json.loads(row["draft_json"]),
         "checks": json.loads(row["checks_json"]),
         "cost_breakdown": json.loads(row["cost_json"]),
+        "trace": json.loads(row["trace_json"]),
         "demo": bool(row["demo"]),
         "status": row["status"],
         "created_at": row["created_at"],
@@ -117,8 +120,8 @@ def create_trip(user: CurrentUser, body: SaveTripBody) -> dict[str, Any]:
             """
             INSERT INTO trips(
                 user_id, title, request_json, draft_json, checks_json, cost_json,
-                demo, status, created_at, approved_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, NULL)
+                trace_json, demo, status, created_at, approved_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, NULL)
             """,
             (
                 user["id"],
@@ -127,6 +130,7 @@ def create_trip(user: CurrentUser, body: SaveTripBody) -> dict[str, Any]:
                 json.dumps(body.result.draft, ensure_ascii=False),
                 json.dumps(body.result.checks, ensure_ascii=False),
                 json.dumps(body.result.cost_breakdown, ensure_ascii=False),
+                json.dumps(trace_log.clean(body.result.trace), ensure_ascii=False),
                 int(demo),
                 _now(),
             ),

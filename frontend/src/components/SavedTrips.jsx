@@ -5,6 +5,7 @@ import { useAuth } from "./AuthProvider.jsx";
 import CostSummary from "./CostSummary.jsx";
 import MapView from "./MapView.jsx";
 import ChecksPanel from "./ChecksPanel.jsx";
+import PlanTracePanel from "./PlanTracePanel.jsx";
 import ItineraryTimeline from "./ItineraryTimeline.jsx";
 import SamplePlanBadge from "./SamplePlanBadge.jsx";
 
@@ -124,6 +125,7 @@ export default function SavedTrips({ tripId, navigate }) {
           <CostSummary breakdown={trip.cost_breakdown} />
           {center ? <MapView draft={trip.draft} cityCenter={center} /> : <p role="status" className="rounded-card bg-surface p-4 text-small text-text-muted">Map location is unavailable for this destination.</p>}
           <ChecksPanel checks={trip.checks || []} revisions={0} />
+          <PlanTracePanel trace={trip.trace || []} />
           <ItineraryTimeline draft={trip.draft} costsAreEstimates={true} unresolved={[]} status="complete" />
           <button type="button" onClick={() => { setDeleteError(""); setDeleting(trip); }} className="min-h-11 rounded-control border border-danger px-4 text-small font-semibold text-danger">Delete trip</button>
         </div>

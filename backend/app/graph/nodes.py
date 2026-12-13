@@ -21,6 +21,7 @@ from backend.app import critic
 from backend.app.fake_model import (
     _clean_excerpt, build_candidate_pool, excerpt_for_stop,
 )
+from backend.app.graph import trace as trace_log
 from backend.app.graph.state import TripState
 from backend.app.itinerary import (
     Itinerary, Source, build_draft_prompt, kind_from_name, kind_from_section,
@@ -95,6 +96,24 @@ def _call_model(prompt: str, state: TripState, *, json_mode: bool = False) -> st
 
 def _log(node: str, short_input: str, short_output: str, elapsed: float) -> None:
     logger.info("[%s] in=%r out=%r (%.2fs)", node, short_input, short_output, elapsed)
+
+
+def _record_trace(
+    state: TripState,
+    result: dict[str, Any],
+    name: str,
+    kind: str,
+    outcome: str,
+    started: float,
+    *,
+    calls: int = 0,
+) -> dict[str, Any]:
+    """Attach one safe trace entry (no prompts, keys or user text) to a node result."""
+    result["trace"] = trace_log.record(
+        state, trace_log.entry(name, kind, outcome, seconds=time.perf_counter() - started, calls=calls)
+    )
+    return result
+
 
 
 def _extract_json(text: str) -> Any:
@@ -180,11 +199,15 @@ def intake(state: TripState) -> TripState:
             req = TripRequest.model_validate(state["request"])
             result = req.model_dump()
             _log(node, "structured request", str(result)[:80], time.perf_counter() - t0)
-            return {"request": result}
+            return _record_trace(
+                state, {"request": result}, "intake", trace_log.MODEL, "trip request validated", t0,
+            )
         except ValidationError as exc:
             reason = str(exc)
             _log(node, "structured request", f"feedback: {reason[:80]}", time.perf_counter() - t0)
-            return {"feedback": [reason]}
+            return _record_trace(
+                state, {"feedback": [reason]}, "intake", trace_log.MODEL, "trip request rejected", t0,
+            )
 
     prompt = (
         "You are a trip-planning assistant. "
@@ -212,7 +235,9 @@ def intake(state: TripState) -> TripState:
         result = req.model_dump()
         elapsed = time.perf_counter() - t0
         _log(node, short_in, str(result)[:80], elapsed)
-        return {"request": result}
+        return _record_trace(
+            state, {"request": result}, "intake", trace_log.MODEL, "trip request validated", t0, calls=1,
+        )
 
     except ModelUnavailableError as exc:
         discard_response_cache()
@@ -225,7 +250,9 @@ def intake(state: TripState) -> TripState:
         if state.get("debug_save") and last_model_text() is not None:
             result["debug_raw_response"] = last_model_text()
         _log(node, short_in, f"feedback: {reason[:80]}", time.perf_counter() - t0)
-        return result
+        return _record_trace(
+            state, result, "intake", trace_log.MODEL, "trip request could not be read", t0,
+        )
 
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()
@@ -239,7 +266,9 @@ def intake(state: TripState) -> TripState:
         result = {"feedback": [reason], "draft_error": reason}
         if state.get("debug_save") and last_model_text() is not None:
             result["debug_raw_response"] = last_model_text()
-        return result
+        return _record_trace(
+            state, result, "intake", trace_log.MODEL, "trip request could not be read", t0,
+        )
 
 
 def retrieve_node(state: TripState) -> TripState:
@@ -324,7 +353,9 @@ def retrieve_node(state: TripState) -> TripState:
     result["candidates"] = candidates
     result["interest_passage_count"] = primary_passage_count
     _log("retrieve", query[:80], f"{len(passages)} passages", time.perf_counter() - t0)
-    return result
+    return _record_trace(
+        state, result, "retrieval", trace_log.TOOL, f"{len(passages)} guide passages", t0,
+    )
 
 
 def fetch_node(state: TripState) -> TripState:
@@ -375,7 +406,11 @@ def fetch_node(state: TripState) -> TripState:
         f"weather={weather['available']} costs_complete={city_costs.get('complete')}",
         time.perf_counter() - t0,
     )
-    return result
+    outcome = (
+        f"weather {'loaded' if weather['available'] else 'unavailable'}; "
+        f"costs {'complete' if city_costs.get('complete') else 'incomplete'}"
+    )
+    return _record_trace(state, result, "weather", trace_log.TOOL, outcome, t0)
 
 
 def _support_tokens(value: str) -> list[str]:
@@ -476,7 +511,9 @@ def draft_node(state: TripState) -> TripState:
             f"skipped: budget below INR {infeasible['minimum_budget_inr']:,.0f} minimum",
             time.perf_counter() - t0,
         )
-        return result
+        return _record_trace(
+            state, result, "draft", trace_log.MODEL, "skipped: budget below the minimum cost", t0,
+        )
 
     try:
         validated, candidate_issues = _create_draft(state)
@@ -485,7 +522,11 @@ def draft_node(state: TripState) -> TripState:
         result["provider_info"] = _draft_provider_info(state)
         result["candidate_issues"] = candidate_issues
         _log("draft", request["destination"], f"{len(validated['days'])} days", time.perf_counter() - t0)
-        return result
+        provider = result["provider_info"].get("name", "model")
+        return _record_trace(
+            state, result, "draft", trace_log.MODEL,
+            f"{len(validated['days'])} days drafted with {provider}", t0, calls=1,
+        )
     except ModelUnavailableError as exc:
         discard_response_cache()
         result = dict(state)
@@ -496,7 +537,9 @@ def draft_node(state: TripState) -> TripState:
         if state.get("debug_save") and last_model_text() is not None:
             result["debug_raw_response"] = last_model_text()
         _log("draft", request["destination"], "provider failure", time.perf_counter() - t0)
-        return result
+        return _record_trace(
+            state, result, "draft", trace_log.MODEL, "draft failed: provider unavailable", t0, calls=1,
+        )
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         result = dict(state)
         result["draft"] = None
@@ -512,7 +555,9 @@ def draft_node(state: TripState) -> TripState:
         if state.get("debug_save") and last_model_text() is not None:
             result["debug_raw_response"] = last_model_text()
         _log("draft", request["destination"], "invalid JSON", time.perf_counter() - t0)
-        return result
+        return _record_trace(
+            state, result, "draft", trace_log.MODEL, "draft failed: the reply could not be read", t0, calls=1,
+        )
 
 
 def locate_node(state: TripState) -> TripState:
@@ -547,7 +592,9 @@ def locate_node(state: TripState) -> TripState:
     result = dict(state)
     result["draft"] = located
     _log("locate", city, f"{count} stops located", time.perf_counter() - t0)
-    return result
+    return _record_trace(
+        state, result, "locate", trace_log.TOOL, f"{count} stops placed on the map", t0,
+    )
 
 
 def _optional_text(value: Any, path: str, notes: list[str]) -> str:
@@ -895,7 +942,9 @@ def check_node(state: TripState) -> TripState:
         result["feedback"] = list(state.get("feedback") or [])
         result["unresolved"] = list(state.get("unresolved") or [])
         _log("check", "draft", "skipped: infeasible budget", time.perf_counter() - t0)
-        return result
+        return _record_trace(
+            state, result, "hard checks", trace_log.CODE, "skipped: infeasible budget", t0,
+        )
     checks = run_checks(state)
     candidate_issues = state.get("candidate_issues") or []
     candidate_issue_revision_done = bool(state.get("candidate_issue_revision_done"))
@@ -914,7 +963,11 @@ def check_node(state: TripState) -> TripState:
     result["feedback"] = feedback
     result["candidate_issue_revision_done"] = candidate_issue_revision_done or bool(candidate_issues)
     _log("check", "draft", f"{len(feedback)} failing checks", time.perf_counter() - t0)
-    return result
+    passed = sum(1 for item in checks if item["passed"])
+    return _record_trace(
+        state, result, "hard checks", trace_log.CODE,
+        f"{passed} of {len(checks)} checks passed", t0,
+    )
 
 
 def _critic_record(
@@ -973,55 +1026,56 @@ def _llm_critic_reply(state: TripState, max_swaps: int) -> tuple[dict | None, st
     return payload, None
 
 
+def _critic_outcome(record: dict[str, Any]) -> str:
+    """One-line summary of a critic round for the trace."""
+    issues = len(record.get("issues") or [])
+    swaps = len(record.get("swaps") or [])
+    if record.get("verdict") == "revise":
+        return f"revise: {issues} issues, {swaps} swaps proposed"
+    return f"ok: {issues} issues"
+
+
 def critic_node(state: TripState) -> TripState:
     """Optionally review a passing plan and record issues and proposed swaps."""
     t0 = time.perf_counter()
     result = dict(state)
     setting = critic.effective_critic_setting(state)
     draft = state.get("draft")
+    calls = 0
     if setting == "off":
-        result["critic_review"] = _critic_record("off")
-        _log("critic", "off", "skipped", time.perf_counter() - t0)
-        return result
-    if not isinstance(draft, dict):
-        result["critic_review"] = _critic_record(setting, skipped="there is no draft to critique")
-        _log("critic", setting, "no draft", time.perf_counter() - t0)
-        return result
-    ready, note = critic.critic_ready(state)
-    if not ready:
-        result["critic_review"] = _critic_record(setting, skipped=note)
-        _log("critic", setting, f"skipped: {note}", time.perf_counter() - t0)
-        return result
-
-    max_swaps = critic.get_max_critic_swaps()
-    if setting == "rules":
-        payload = critic.rules_critic_result(state, max_swaps=max_swaps)
-        result["critic_review"] = _critic_record(
-            setting, verdict=payload["verdict"],
-            issues=payload["issues"], swaps=payload["swaps"],
-        )
-        _log(
-            "critic", "rules",
-            f"{payload['verdict']} ({len(payload['swaps'])} swaps)",
-            time.perf_counter() - t0,
-        )
-        return result
-
-    payload, skip_note = _llm_critic_reply(state, max_swaps)
-    if skip_note is not None:
-        result["critic_review"] = _critic_record(setting, skipped=skip_note)
-        _log("critic", "llm", f"skipped: {skip_note}", time.perf_counter() - t0)
-        return result
-    result["critic_review"] = _critic_record(
-        setting, verdict=payload["verdict"],
-        issues=payload["issues"], swaps=payload["swaps"],
-    )
-    _log(
-        "critic", "llm",
-        f"{payload['verdict']} ({len(payload['swaps'])} swaps)",
-        time.perf_counter() - t0,
-    )
-    return result
+        record = _critic_record("off")
+        outcome = "off"
+    elif not isinstance(draft, dict):
+        record = _critic_record(setting, skipped="there is no draft to critique")
+        outcome = f"skipped: {record['skipped']}"
+    else:
+        ready, note = critic.critic_ready(state)
+        if not ready:
+            record = _critic_record(setting, skipped=note)
+            outcome = f"skipped: {note}"
+        elif setting == "rules":
+            payload = critic.rules_critic_result(state, max_swaps=critic.get_max_critic_swaps())
+            record = _critic_record(
+                setting, verdict=payload["verdict"],
+                issues=payload["issues"], swaps=payload["swaps"],
+            )
+            outcome = _critic_outcome(record)
+        else:
+            payload, skip_note = _llm_critic_reply(state, critic.get_max_critic_swaps())
+            if skip_note is not None:
+                record = _critic_record(setting, skipped=skip_note)
+                outcome = f"skipped: {skip_note}"
+            else:
+                calls = 1
+                record = _critic_record(
+                    setting, verdict=payload["verdict"],
+                    issues=payload["issues"], swaps=payload["swaps"],
+                )
+                outcome = _critic_outcome(record)
+    result["critic_review"] = record
+    kind = trace_log.MODEL if setting == "llm" else trace_log.CODE
+    _log("critic", setting, outcome, time.perf_counter() - t0)
+    return _record_trace(state, result, "critic", kind, outcome, t0, calls=calls)
 
 
 def _duplicate_stop_reason(draft: dict[str, Any]) -> str | None:
@@ -1071,7 +1125,7 @@ def editor_node(state: TripState) -> TripState:
     if not isinstance(draft, dict) or not swaps:
         result["critic_review"] = record
         _log("editor", "no swaps", "unchanged", time.perf_counter() - t0)
-        return result
+        return _record_trace(state, result, "editor", trace_log.CODE, "no swaps", t0)
 
     candidates = [item for item in (state.get("candidates") or []) if isinstance(item, dict)]
     candidates_by_id = {
@@ -1130,7 +1184,9 @@ def editor_node(state: TripState) -> TripState:
         result["critic_review"] = record
         result["draft"] = draft
         _log("editor", f"{len(swaps_by_number)} swaps", f"rejected: {reason}", time.perf_counter() - t0)
-        return result
+        return _record_trace(
+            state, result, "editor", trace_log.CODE, f"kept the original: {reason}", t0,
+        )
 
     record["applied"] = list(swaps_by_number.values())
     record["rejected"] = []
@@ -1140,7 +1196,9 @@ def editor_node(state: TripState) -> TripState:
         "editor", f"{len(swaps_by_number)} swaps",
         f"applied {len(swaps_by_number)}", time.perf_counter() - t0,
     )
-    return result
+    return _record_trace(
+        state, result, "editor", trace_log.CODE, f"applied {len(swaps_by_number)} swaps", t0,
+    )
 
 
 def revise_node(state: TripState) -> TripState:
@@ -1148,12 +1206,14 @@ def revise_node(state: TripState) -> TripState:
     t0 = time.perf_counter()
     previous = state.get("draft")
     result = dict(state)
+    calls = 1
     try:
         result["draft"], candidate_issues = _create_draft(
             state, state.get("feedback", []), previous
         )
         result["provider_info"] = _draft_provider_info(state)
         result["candidate_issues"] = candidate_issues
+        outcome = "draft revised"
         _log("revise", str(state.get("revisions", 0)), "draft updated", time.perf_counter() - t0)
     except ModelUnavailableError as exc:
         discard_response_cache()
@@ -1166,14 +1226,16 @@ def revise_node(state: TripState) -> TripState:
         ]
         if previous is None:
             result["unresolved"] = [*state.get("unresolved", []), f"Revision unavailable: {short_cause}"]
+        outcome = "revision unavailable; previous draft kept"
         _log("revise", str(state.get("revisions", 0)), "model unavailable", time.perf_counter() - t0)
     except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as exc:
         discard_response_cache()
         result["draft"] = previous
         result["feedback"] = [*state.get("feedback", []), f"Revision could not be parsed; previous draft retained: {exc}"]
+        outcome = "revision unreadable; previous draft kept"
         _log("revise", str(state.get("revisions", 0)), "previous draft retained", time.perf_counter() - t0)
     result["revisions"] = int(state.get("revisions", 0)) + 1
-    return result
+    return _record_trace(state, result, "revise", trace_log.MODEL, outcome, t0, calls=calls)
 
 
 def unresolved_node(state: TripState) -> TripState:
@@ -1182,4 +1244,7 @@ def unresolved_node(state: TripState) -> TripState:
     result = dict(state)
     result["unresolved"] = list(state.get("feedback", []))
     _log("unresolved", "revision limit", f"{len(result['unresolved'])} issues", time.perf_counter() - t0)
-    return result
+    return _record_trace(
+        state, result, "unresolved", trace_log.CODE,
+        f"{len(result['unresolved'])} issues remain", t0,
+    )

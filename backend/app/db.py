@@ -44,6 +44,7 @@ def initialize(connection: sqlite3.Connection) -> None:
             draft_json TEXT NOT NULL,
             checks_json TEXT NOT NULL,
             cost_json TEXT NOT NULL,
+            trace_json TEXT NOT NULL DEFAULT '[]',
             demo INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL,
             created_at TEXT NOT NULL,

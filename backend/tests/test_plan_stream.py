@@ -106,6 +106,35 @@ def test_plan_streams_each_graph_step_and_final_result(tmp_path, monkeypatch):
     ask.assert_called_once()
 
 
+def test_plan_result_includes_a_safe_step_trace(tmp_path, monkeypatch):
+    monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
+    monkeypatch.delenv("PLANNER_CRITIC", raising=False)
+    headers = _auth_headers(tmp_path, monkeypatch)
+    with patch("backend.app.graph.nodes.ask", return_value=DRAFT), \
+         patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
+         patch("backend.app.graph.nodes.load_costs", return_value=CITY_COSTS), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        response = client.post("/plan", json=REQUEST, headers=headers)
+
+    result = _events(response.text)[-1][1]
+    trace = result["trace"]
+    assert [entry["name"] for entry in trace] == [
+        "intake", "retrieval", "weather", "draft", "locate", "hard checks", "critic", "editor",
+    ]
+    for entry in trace:
+        assert entry["kind"] in {"tool", "model", "code"}
+        assert entry["outcome"]
+        assert isinstance(entry["seconds"], float) and entry["seconds"] >= 0
+        assert isinstance(entry["calls"], int) and entry["calls"] >= 0
+    # The critic is off by default and the editor had no swaps to apply.
+    assert trace[-2]["outcome"] == "off" and trace[-2]["calls"] == 0
+    assert trace[-1]["outcome"] == "no swaps"
+    # Only the draft step spends a model call; the trace never carries prompts.
+    assert sum(entry["calls"] for entry in trace) == 1
+    assert "passage_text" not in response.text
+
+
 def test_plan_result_attaches_forecast_to_final_days(tmp_path, monkeypatch):
     monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
     headers = _auth_headers(tmp_path, monkeypatch)
