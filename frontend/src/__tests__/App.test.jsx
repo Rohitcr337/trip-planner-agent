@@ -85,10 +85,14 @@ describe("App", () => {
     expect(await screen.findByText("Preview · sample data")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Amber Fort" })).toBeTruthy();
     expect(screen.getByText("Costs are estimates.")).toBeTruthy();
-    expect(screen.getByText("Within budget")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Your Jaipur itinerary" })).toBeTruthy();
+    expect(screen.getByText("Fits your budget")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Jaipur" })).toBeTruthy();
     expect(screen.getByText(/Rs 2,500/)).toBeTruthy();
-    expect(screen.getByText("Revisions: 0")).toBeTruthy();
+    expect(screen.queryByText("Revisions: 0")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Plan details" }));
+    expect(screen.getByRole("heading", { name: "What we checked" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "How it was put together" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close plan details" }));
     expect(screen.getByRole("region", { name: "Map for day 1" })).toBeTruthy();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
@@ -102,7 +106,7 @@ describe("App", () => {
     await fillAndSubmit();
     const status = await screen.findByRole("status");
     expect(status.textContent).toContain("Add a start date to include the forecast.");
-    expect(screen.getByRole("heading", { name: "Your Jaipur itinerary" }).compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Jaipur" }).compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("shows the calm notice line when little guide material was found", async () => {

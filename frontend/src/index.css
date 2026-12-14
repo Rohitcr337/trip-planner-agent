@@ -25,14 +25,14 @@
   --font-sans: ui-rounded, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
 
   --text-*: initial;
-  --text-caption: 12px;
+  --text-caption: 14px;
   --text-caption--line-height: 1.5;
   --text-caption--font-weight: 500;
   --text-small: 14px;
   --text-small--line-height: 1.5;
   --text-small--font-weight: 400;
   --text-body: 16px;
-  --text-body--line-height: 1.6;
+  --text-body--line-height: 1.5;
   --text-body--font-weight: 400;
   --text-large: 18px;
   --text-large--line-height: 1.5;
@@ -59,6 +59,14 @@
   --text-display-phone--letter-spacing: -0.01em;
 
   --spacing: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
 
   --breakpoint-*: initial;
   --breakpoint-sm: 640px;

@@ -6,7 +6,7 @@ const EMPTY = { status: "idle", tripId: null, message: "", error: "" };
 const DEMO_SAVE_NOTICE = "Create a free account to save plans. This is a public preview: use any email address.";
 const DEMO_SAVED_MESSAGE = "Plan saved.";
 
-export default function SavePlanActions({ request, result, formChanged = false }) {
+export default function SavePlanActions({ request, result, formChanged = false, bare = false }) {
   const { user, openSignIn } = useAuth();
   const [save, setSave] = useState(EMPTY);
   const operation = useRef(0);
@@ -70,7 +70,7 @@ export default function SavePlanActions({ request, result, formChanged = false }
   const disabled = busy || formChanged;
   if (save.status === "saved" || save.status === "discarded") {
     return (
-      <div className="rounded-card bg-surface p-4 text-small">
+      <div className={bare ? "text-small" : "rounded-card bg-surface p-4 text-small"}>
         <p role="status" className="text-success">
           {save.message}{save.status === "saved" ? " " : null}
           {save.status === "saved" && (
@@ -87,7 +87,7 @@ export default function SavePlanActions({ request, result, formChanged = false }
   }
 
   return (
-    <section aria-label="Save your plan" className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
+    <section aria-label="Save your plan" className={bare ? "contents" : "rounded-card bg-surface p-4 shadow-1 sm:p-6"}>
       {save.message && <p role="status" className="mb-3 text-small text-text-muted">{save.message}</p>}
       {save.error && <p role="alert" className="mb-3 text-small text-danger">{save.error}</p>}
       {formChanged && <p className="mb-3 text-small text-warning">Update the plan before saving these form changes.</p>}

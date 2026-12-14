@@ -13,13 +13,13 @@ describe("ItineraryTimeline", () => {
     expect(screen.getByRole("heading", { name: "Day 1", level: 3 })).toBeTruthy();
     expect(screen.getByText("1 Dec 2026")).toBeTruthy();
     const card = screen.getByRole("article", { name: "Amber Fort" });
-    for (const text of ["Morning", "Amer", "90 min", "Rs 500 est.", "Check opening times."]) {
+    for (const text of ["Morning", "Amer", "1h 30m", "Rs 500 est.", "Check opening times."]) {
       expect(within(card).getByText(text)).toBeTruthy();
     }
     expect(screen.getByText("Rs 600", { exact: false })).toBeTruthy();
     expect(screen.getByText("Weather is unavailable.")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Weather for day 1" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Planning assumptions" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Planning notes" })).toBeTruthy();
   });
 
   it("shows accessible rain and dry forecasts with temperatures and rainfall", () => {
@@ -47,17 +47,16 @@ describe("ItineraryTimeline", () => {
     const { rerender } = render(<ItineraryTimeline draft={{ ...draft, days: [{ ...draft.days[0], stops: [detailed] }] }} status="complete" />);
     expect(screen.getByLabelText("Stop 1").textContent).toBe("1");
     expect(screen.getByText(excerpt)).toBeTruthy();
-    expect(screen.getByText("sight")).toBeTruthy();
     expect(screen.queryByText(detailed.passage_text)).toBeNull();
     rerender(<ItineraryTimeline draft={{ ...draft, days: [{ ...draft.days[0], stops: [{ ...detailed, excerpt: "A".repeat(200) + " hidden tail" }] }] }} status="complete" />);
     expect(screen.getByText("A".repeat(200))).toBeTruthy();
     expect(screen.queryByText(/hidden tail/)).toBeNull();
   });
 
-  it("shows the unverified badge only on the unverified stop", () => {
+  it("shows the not-in-guides note only on the unverified stop", () => {
     render(<ItineraryTimeline draft={draft} status="complete" />);
-    expect(within(screen.getByRole("article", { name: "Guide passage" })).getByText("Unverified")).toBeTruthy();
-    expect(within(screen.getByRole("article", { name: "Amber Fort" })).queryByText("Unverified")).toBeNull();
+    expect(within(screen.getByRole("article", { name: "Guide passage" })).getByText("Not in our guides: double-check this one.")).toBeTruthy();
+    expect(within(screen.getByRole("article", { name: "Amber Fort" })).queryByText(/Not in our guides/)).toBeNull();
   });
 
   it("shows the estimates notice when the backend flag is true", () => {
@@ -67,7 +66,7 @@ describe("ItineraryTimeline", () => {
 
   it("links out to each source with descriptive text and safe new-tab attributes", () => {
     render(<ItineraryTimeline draft={draft} status="complete" />);
-    const link = screen.getByRole("link", { name: /Wikivoyage: See > Forts/ });
+    const link = screen.getByRole("link", { name: /From the travel guide, Wikivoyage/ });
     expect(link.getAttribute("href")).toBe(source.source_url);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");

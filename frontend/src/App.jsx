@@ -9,11 +9,10 @@ import PreviewChip from "./components/PreviewChip.jsx";
 import ErrorAlert from "./components/ErrorAlert.jsx";
 import ProgressSteps from "./components/ProgressSteps.jsx";
 import ItineraryTimeline from "./components/ItineraryTimeline.jsx";
-import CostSummary from "./components/CostSummary.jsx";
 import MapView from "./components/MapView.jsx";
-import ChecksPanel from "./components/ChecksPanel.jsx";
-import PlanTracePanel from "./components/PlanTracePanel.jsx";
-import SavePlanActions from "./components/SavePlanActions.jsx";
+import PlanSummary from "./components/PlanSummary.jsx";
+import PlanDetailsDialog from "./components/PlanDetailsDialog.jsx";
+import AboutPage from "./components/AboutPage.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
 import EntryScreen from "./components/EntryScreen.jsx";
 import AskGuidePanel from "./components/AskGuidePanel.jsx";
@@ -85,6 +84,7 @@ function Planner() {
   const [avoid, setAvoid] = useState([]);
   const [swapCount, setSwapCount] = useState(0);
   const [askGuideEnabled, setAskGuideEnabled] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const controllerRef = useRef(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -165,7 +165,7 @@ function Planner() {
         <section aria-labelledby="results-heading" className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h2 id="results-heading" className="text-h2-phone text-text sm:text-h2">
-              {plan.request ? `Your ${plan.request.destination} itinerary` : "Your itinerary"}
+              {plan.request?.destination || "Your itinerary"}
             </h2>
             {plan.result?.demo === true && <PreviewChip />}
           </div>
@@ -214,23 +214,34 @@ function Planner() {
               />
             )}
             <div aria-busy={plan.status === "planning"} className={plan.status === "planning" && plan.result ? "opacity-60 transition-opacity" : ""}>
-              <CostSummary breakdown={plan.result?.cost_breakdown ?? null} loading={plan.status === "planning"} />
+              {plan.result ? (
+                <PlanSummary request={plan.request || {}} result={plan.result} formChanged={hasFormChanges} onPlanDetails={() => setDetailsOpen(true)} />
+              ) : plan.status === "planning" ? (
+                <ItineraryTimeline draft={null} status={plan.status} unresolved={[]} />
+              ) : null}
               {plan.result && (
-                <>
-                  {plan.status === "complete" && <SavePlanActions request={plan.request} result={plan.result} formChanged={hasFormChanges} />}
-                  <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={plan.result.city_center} />
-                  <ChecksPanel checks={plan.result.checks} revisions={plan.result.revisions} />
-                  <PlanTracePanel trace={plan.result.trace} />
-                </>
-              )}
-              <ItineraryTimeline draft={plan.result?.draft ?? null} costsAreEstimates={plan.result?.costs_are_estimates === true} unresolved={plan.result?.unresolved ?? []} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
-              {plan.result && askGuideEnabled && (
-                <div className="mt-8">
-                  <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />
+                <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+                  <div className="min-w-0 space-y-8">
+                    <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} unresolved={plan.result.unresolved ?? []} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
+                    {askGuideEnabled && <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />}
+                  </div>
+                  <div className="lg:sticky lg:top-6 lg:self-start">
+                    <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={plan.result.city_center} />
+                  </div>
                 </div>
               )}
             </div>
           </div>
+          {plan.result && (
+            <PlanDetailsDialog
+              open={detailsOpen}
+              onClose={() => setDetailsOpen(false)}
+              checks={plan.result.checks || []}
+              trace={plan.result.trace || []}
+              critic={plan.result.critic || null}
+              provider={plan.result.provider || ""}
+            />
+          )}
         </section>
       </div>
     </>
@@ -296,6 +307,7 @@ function AppShell() {
   };
   const tripMatch = route.match(/^#?\/trips(?:\/([^/]+))?\/?$/);
   const homeRoute = HOME_PATHS.has(route);
+  const aboutRoute = route === "#/about" || route === "/about";
   const showEntry = homeRoute && authReady && !user && !entrySeen;
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
@@ -308,7 +320,7 @@ function AppShell() {
             onSignIn={() => openSignIn()}
             onCreateAccount={() => openSignIn(null, "", "create")}
           />
-        ) : tripMatch ? <SavedTrips tripId={tripMatch[1] || null} navigate={navigate} /> : homeRoute ? <Planner /> : <NotFound />}
+        ) : aboutRoute ? <AboutPage /> : tripMatch ? <SavedTrips tripId={tripMatch[1] || null} navigate={navigate} /> : homeRoute ? <Planner /> : <NotFound />}
       </main>
       <Footer />
     </div>
