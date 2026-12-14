@@ -32,7 +32,7 @@ export default function MapView({ draft, cityCenter }) {
   const anyLocated = days.some((item) => item.stops.some(hasCoordinates));
 
   return (
-    <section aria-labelledby="map-heading" className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
+    <section aria-labelledby="map-heading" className="no-print rounded-card bg-surface p-4 shadow-1 sm:p-6">
       <h3 id="map-heading" className="flex items-center gap-2 text-h3"><MapPin aria-hidden="true" className="size-6 text-primary" />Your places</h3>
       {days.length > 1 && (
         <div role="group" aria-label="Map day" className="mt-4 flex flex-wrap gap-2">

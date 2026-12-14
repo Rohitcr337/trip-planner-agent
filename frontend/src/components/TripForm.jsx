@@ -5,6 +5,7 @@ import { useAuth } from "./AuthProvider.jsx";
 import ErrorAlert from "./ErrorAlert.jsx";
 import DestinationCombobox from "./DestinationCombobox.jsx";
 import Spinner from "./Spinner.jsx";
+import { clearStoredPreferences, readStoredPreferences, writeStoredPreferences } from "../preferences.js";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FIELD_ORDER = ["destination", "days", "budget", "interests", "style", "startDate"];
@@ -175,6 +176,7 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
   const { user, openSignIn } = useAuth();
   const [load, setLoad] = useState({ status: "loading", options: null, message: "" });
   const [values, setValues] = useState(null);
+  const [rememberPrefs, setRememberPrefs] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [description, setDescription] = useState("");
@@ -192,7 +194,9 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
     const outcome = await fetchOptions({ signal: controller.signal });
     if (controller.signal.aborted || outcome.aborted) return;
     if (outcome.ok) {
-      setValues((current) => current ?? initialValues(outcome.options));
+      const stored = readStoredPreferences(outcome.options);
+      setValues((current) => current ?? { ...initialValues(outcome.options), ...(stored || {}) });
+      setRememberPrefs(stored !== null);
       setLoad({ status: "ready", options: outcome.options, message: "" });
     } else {
       setLoad({ status: "error", options: null, message: outcome.message });
@@ -217,6 +221,10 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
       onRequestChange?.(validateTrip(values, load.options).request);
     }
   }, [values, load.options, onRequestChange]);
+
+  useEffect(() => {
+    if (values && rememberPrefs) writeStoredPreferences(values);
+  }, [values, rememberPrefs]);
 
   if (load.status === "loading") return <OptionsSkeleton />;
   if (load.status === "error") {
@@ -249,6 +257,18 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
         ? current.interests.filter((item) => item !== interest)
         : [...current.interests, interest],
     }));
+
+  const setRemember = (checked) => {
+    setRememberPrefs(checked);
+    if (!checked) clearStoredPreferences();
+  };
+
+  const clearRemembered = () => {
+    clearStoredPreferences();
+    setRememberPrefs(false);
+    setValues(initialValues(options));
+    setShowErrors(false);
+  };
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -627,6 +647,27 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
             )}
           </div>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border-strong bg-surface p-4">
+          <label className="flex min-w-0 items-center gap-3 text-small font-semibold text-text">
+            <input
+              type="checkbox"
+              checked={rememberPrefs}
+              onChange={(event) => setRemember(event.target.checked)}
+              className="size-5 accent-primary"
+            />
+            Remember my preferences on this device
+          </label>
+          {rememberPrefs && (
+            <button
+              type="button"
+              onClick={clearRemembered}
+              className="inline-flex min-h-11 items-center rounded-control px-3 text-small font-semibold text-primary underline underline-offset-2 hover:bg-primary-soft"
+            >
+              Clear
+            </button>
+          )}
+        </div>
 
         <button
           type="submit"

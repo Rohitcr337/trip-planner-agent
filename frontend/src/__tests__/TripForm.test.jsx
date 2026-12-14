@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TripForm, { validateTrip } from "../components/TripForm.jsx";
 import { fetchOptions, parseTripDescription } from "../api.js";
+import { PREFERENCES_STORAGE_KEY } from "../preferences.js";
 
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), parseTripDescription: vi.fn() }));
 
@@ -9,10 +10,14 @@ const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "
 const validValues = { destination: "Jaipur", days: "3", budget: "15000", interests: ["history"], otherInterests: "", style: "relaxed", startDate: "", withChildren: false, diet: "any" };
 
 beforeEach(() => {
+  localStorage.clear();
   fetchOptions.mockResolvedValue({ ok: true, options });
   parseTripDescription.mockResolvedValue({ ok: false, message: "Unavailable" });
 });
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+});
 
 async function openDescription() {
   fireEvent.click(screen.getByRole("button", { name: "Describe your trip" }));
@@ -245,5 +250,53 @@ describe("TripForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("button", { name: "Plan my trip" });
     expect(fetchOptions).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads remembered preferences and clears them", async () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      destination: "Goa",
+      days: "2",
+      budget: "25000",
+      interests: ["food"],
+      otherInterests: "cycling",
+      style: "packed",
+      startDate: "2026-12-03",
+      withChildren: true,
+      diet: "vegetarian",
+      planningMode: "workflow",
+    }));
+    render(<TripForm onSubmit={vi.fn()} />);
+    await screen.findByLabelText("Start date");
+    expect(screen.getByLabelText("Destination").value).toBe("Goa");
+    expect(screen.getByLabelText("Days").value).toBe("2");
+    expect(screen.getByLabelText("Budget (INR)").value).toBe("25000");
+    expect(screen.getByRole("button", { name: "Food" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("Other interests").value).toBe("cycling");
+    expect(screen.getByLabelText("Packed").checked).toBe(true);
+    expect(screen.getByLabelText("Start date").value).toBe("2026-12-03");
+    expect(screen.getByLabelText("Vegetarian").checked).toBe(true);
+    expect(screen.getByRole("switch", { name: "Travelling with children" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByLabelText("Remember my preferences on this device").checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).toBeNull();
+    expect(screen.getByLabelText("Remember my preferences on this device").checked).toBe(false);
+    expect(screen.getByLabelText("Budget (INR)").value).toBe("");
+  });
+
+  it("stores only form values when remembering is enabled", async () => {
+    render(<TripForm onSubmit={vi.fn()} />);
+    await screen.findByRole("button", { name: "Plan my trip" });
+    fireEvent.click(screen.getByLabelText("Remember my preferences on this device"));
+    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "22222" } });
+    fireEvent.change(screen.getByLabelText("Other interests"), { target: { value: "street art" } });
+    await waitFor(() => {
+      const stored = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY));
+      expect(stored.budget).toBe("22222");
+      expect(stored.otherInterests).toBe("street art");
+      expect(stored.diet).toBe("any");
+      expect(stored.withChildren).toBe(false);
+    });
+    expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).not.toContain("token");
+    expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).not.toContain("@");
   });
 });

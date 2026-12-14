@@ -157,7 +157,7 @@ function Planner() {
       <div className="grid gap-8 lg:grid-cols-[var(--container-form)_minmax(0,1fr)] lg:gap-12">
         <section
           aria-labelledby="form-heading"
-          className="rounded-card bg-surface p-4 shadow-1 sm:p-6 lg:sticky lg:top-6 lg:self-start"
+          className="no-print rounded-card bg-surface p-4 shadow-1 sm:p-6 lg:sticky lg:top-6 lg:self-start"
         >
           <h2 id="form-heading" className="text-h3 text-text">
             Plan your trip
@@ -180,7 +180,7 @@ function Planner() {
           )}
           <div className="mt-6 space-y-8 lg:space-y-12">
             {avoid.length > 0 && (
-              <section aria-label="Places to avoid" className="space-y-3">
+              <section aria-label="Places to avoid" className="no-print space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-small font-semibold text-text">Avoiding:</span>
                   {avoid.map((name) => (

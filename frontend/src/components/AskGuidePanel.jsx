@@ -43,7 +43,7 @@ export default function AskGuidePanel({ destination }) {
   const isWarningMode = result?.mode === "not_covered" || result?.mode === "closest";
 
   return (
-    <section aria-labelledby="ask-guide-heading" className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
+    <section aria-labelledby="ask-guide-heading" className="no-print rounded-card bg-surface p-4 shadow-1 sm:p-6">
       <h3 id="ask-guide-heading" className="text-h3 text-text">Ask the guide</h3>
       <p id="ask-guide-hint" className="mt-1 text-small text-text-muted">
         Ask a travel question answered from the destination guides.

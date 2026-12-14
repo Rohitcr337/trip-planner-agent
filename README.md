@@ -41,6 +41,7 @@ flowchart LR
 - Saved trips with a draft-to-approved flow: save a plan, approve it, list, reopen and delete trips private to their owner. In demo mode, signed-in visitors can save sample plans, which are labelled as samples.
 - Live planning requires login and has a per-user daily allowance; demo mode stays open.
 - React UI with progress streaming, cost summary, map, citations, checks and stop swapping.
+- Plans can be copied as text, printed or saved as PDF, and exported to a calendar when a start date exists; the form can remember preferences on the device.
 
 The planning result identifies the provider used for its final draft, and the whole-trip evaluation reports the share of stop names that could not be supported by retrieved passages. Offline figures verify the sample planning path and reporting; they do not measure live model quality.
 

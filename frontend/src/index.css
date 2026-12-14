@@ -259,3 +259,40 @@
 .cairn-map .cairn-map-route {
   stroke: var(--color-primary);
 }
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  header,
+  footer,
+  form,
+  nav,
+  button,
+  input,
+  textarea,
+  select,
+  .leaflet-container,
+  .cairn-map,
+  .no-print,
+  [role="dialog"] {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .animate-enter {
+    animation: none !important;
+  }
+}

@@ -72,6 +72,12 @@ Each stop shows its short excerpt and source links, or an unverified badge. The 
 
 The destination search uses `/options`; unsupported searches offer only available destinations. Stop swapping and budget re-planning are not implemented yet.
 
+## Sharing and device preferences
+
+The plan summary has a **Share** menu. **Copy as text** copies a readable day-by-day itinerary. **Print or save as PDF** uses the browser print dialog; the print stylesheet hides controls and shows the plan, data credits and print date. **Add to calendar** downloads an `.ics` file generated in code, only when a start date exists; it creates one local event per stop at 09:00, 13:00 or 18:00 with the stop name, area and estimated cost in the description.
+
+The form has a **Remember my preferences on this device** checkbox. When enabled, it stores only form values in `localStorage` (never tokens or email) and reloads them on the next visit. **Clear** removes the stored values and resets the form.
+
 ## Accounts and saved trips
 
 Create an account or sign in from the header. The session token stays in memory and `sessionStorage` for the current browser tab; signing out or receiving an expired-session response clears it. Account requests use the backend `/auth` endpoints.

@@ -52,7 +52,7 @@ export default function ProgressSteps({ steps = [], status = "idle", message = "
       : `${currentPhase.label} in progress.`;
 
   return (
-    <section aria-labelledby="progress-heading" className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
+    <section aria-labelledby="progress-heading" className="no-print rounded-card bg-surface p-4 shadow-1 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="progress-heading" className="text-h3">Planning progress</h3>
         {status === "complete" && (

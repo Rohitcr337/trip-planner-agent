@@ -1,6 +1,7 @@
 import { CalendarDays, Users } from "lucide-react";
 import { formatDate, formatInr, plainLanguage } from "../format.js";
 import SavePlanActions from "./SavePlanActions.jsx";
+import ShareMenu from "./ShareMenu.jsx";
 
 function budgetStatus(estimate, budget, complete) {
   if (!complete || budget === null || budget === undefined || !(budget > 0)) return null;
@@ -92,11 +93,16 @@ export default function PlanSummary({ request = {}, result = null, formChanged =
 
       <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
         <SavePlanActions request={request} result={result} formChanged={formChanged} bare />
+        {result?.draft?.days?.length > 0 && <ShareMenu request={request} result={result} />}
         <button type="button" onClick={onPlanDetails} className="inline-flex min-h-11 items-center rounded-control px-3 text-small font-semibold text-primary underline underline-offset-2 hover:bg-primary-soft">
           Plan details
         </button>
       </div>
       {request.with_children && <p className="mt-4 flex items-center gap-2 text-small text-text-muted"><Users aria-hidden="true" className="size-4" />Family-friendly preferences applied.</p>}
+      <div className="print-only mt-6 border-t border-border pt-4 text-small text-text-muted">
+        <p>Data credits: Wikivoyage (CC BY-SA), OpenStreetMap contributors, Open-Meteo.</p>
+        <p>Printed {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
+      </div>
     </section>
   );
 }
