@@ -165,6 +165,24 @@ The offline evaluation is a plumbing check, not a measure of real model quality:
 
 Live LLM evaluation is recorded for 18 trips with guide material and a 6-trip true no-retrieval ablation. With guide material, 16 trips drafted and 2 were infeasible budgets; drafted trips passed all checks on the first draft 8/16 and after revision 8/16, averaged 0.50 revisions, had 0% unsupported/unverified stops, used named candidates for all stops and had 7.5% real-area coverage. In the ablation, 5 trips drafted and 1 was infeasible; stops were 100% unverified/unsupported, candidate use was 0%, three drafts had only empty days and 4 stops lacked a kind. Saved rows report zero provider tokens and counted calls because many answers came from cache, so seconds and token figures are partial. Paired trips drafted in both runs mostly matched on checks, but the ablation's unsupported rates are only meaningful for its two non-empty drafts. These are small samples; interest coverage is biased toward the rules planner, rules and llm did not differ clearly on most checks, the raw result files are not committed, and this is not proof the llm planner beats rules. See [docs/evaluation.md](docs/evaluation.md) for the paired table and limits.
 
+## Single pipeline vs multi-agent
+
+The standard planner remains the default: one workflow drafts the plan, runs the bounded checks/revision loop, and keeps the optional critic setting. Team review is an optional live-only mode for signed-in users. After the standard draft exists, a deterministic router can run a budget reviewer and a route reviewer over the same read-only snapshot, then an editor combines their proposals while code re-checks the plan. The edited draft is kept only if no previously passing check fails and the failing-check count does not increase; otherwise the original draft is restored and the result says team review fell back.
+
+Run the comparison with:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.eval_trips --planner multi_agent --live
+```
+
+It writes `eval/results_multi_agent.json` (not committed) and, when workflow results exist for the same trips, prints a shared-trip comparison with fallback rate and cost per plan. Team review is three model-driven agents with separate tools, a deterministic router, token/time/per-user budgets and a fallback; it is not autonomous. The live comparison has not been run yet:
+
+| Metric | workflow | team review | Clearly better |
+|---|---:|---:|---|
+| not yet run live | - | - | - |
+
+See [docs/evaluation.md](docs/evaluation.md) and [docs/agent-graph.md](docs/agent-graph.md) for the command, row fields, limits and graph shape.
+
 ## Limitations
 
 - Only three destinations are supported.

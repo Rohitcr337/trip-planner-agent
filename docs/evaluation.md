@@ -99,6 +99,22 @@ Only trips drafted in both runs are listed: `jaipur-01`, `jaipur-02`, `jaipur-03
 
 The lexicon was kept because it improved fixture answerable hits from 14/16 to 16/16 without increasing the wrong-answer rate; the real-index wrong-answer rate was unchanged. The limits are large: the cases are written against made-up fixture passages, so the real-index column mostly shows that those fixture questions are not real guide questions; keyword containment is a crude proxy for correctness; closest answers count as answered for precision even though they may not fully answer; and no model-generated answers were measured.
 
+## Single pipeline vs multi-agent
+
+Team review is evaluated with the same whole-trip script in live mode only:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.eval_trips --planner multi_agent --live
+```
+
+It writes `eval/results_multi_agent.json` (not committed). Each row records the agents that ran or were skipped, proposals per agent, editor applied/skipped decisions, detected conflicts, whether the plan changed, checks/estimate/travel before and after, tokens and calls per agent, seconds and whether the run fell back to the standard draft. When workflow results exist for the same trips, the report prints a "Single pipeline vs team review" table over only the trips drafted by both, marks a winner only where the difference is clear, and reports fallback rate and cost per plan.
+
+| Metric | workflow | team review | Clearly better |
+|---|---:|---:|---|
+| not yet run live | - | - | - |
+
+Limits: the sample is small, cached answers hide timing and tokens, parallel agent calls are serialised by provider pacing, interest coverage is biased toward the rules lexicon, and few trips may offer a change the reviewers can safely make. Team review is three model-driven agents with separate tools, a deterministic router, budgets and a fallback; it is not autonomous.
+
 ## Planner metrics
 
 - **Checks passed:** Count and share of deterministic checks that passed, including budget, logistics, sources, avoid, grounding and candidate selection. These safeguards cannot judge whether a trip feels enjoyable.

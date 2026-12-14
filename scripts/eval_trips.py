@@ -27,6 +27,7 @@ from backend.app.fake_model import create_fake_model
 from backend.app.graph.build import planning_graph
 from backend.app.graph import nodes
 from backend.app import llm
+from backend.app.agent import review as agent_review
 from backend.app.quota import (
     ModelCallLimitReached,
     get_daily_token_budget,
@@ -42,7 +43,7 @@ CALLS_PER_TRIP_ESTIMATE = 3
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate complete trip plans.")
-    parser.add_argument("--planner", choices=("rules", "llm"), default="rules")
+    parser.add_argument("--planner", choices=("rules", "llm", "multi_agent"), default="rules")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="Use the deterministic sample model (default).")
     mode.add_argument("--live", action="store_true", help="Use the configured model provider and daily quota.")
@@ -225,6 +226,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | int]:
 def _plan_one(
     spec: dict[str, Any], offline: bool, no_retrieval: bool,
     no_query_ranking: bool = False, critic_setting: str = DEFAULT_PLANNER_CRITIC,
+    planner_name: str | None = None,
 ) -> tuple[dict[str, Any], float]:
     request = _resolve_trip(spec)
     initial_state = {
@@ -242,7 +244,7 @@ def _plan_one(
         "checks": [],
         "unresolved": [],
         "fake_model": create_fake_model(request) if offline else None,
-        "critic_setting": critic_setting,
+        "critic_setting": "off" if planner_name == "multi_agent" else critic_setting,
     }
 
     patches = []
@@ -273,6 +275,13 @@ def _plan_one(
             for patcher in patches:
                 stack.enter_context(patcher)
             result = planning_graph.invoke(initial_state)
+            if planner_name == "multi_agent" and result.get("draft") is not None:
+                review_out = agent_review.run_team_review(result)
+                result["draft"] = review_out["draft"]
+                result["checks"] = review_out["checks"]
+                result["trace"] = (result.get("trace") or []) + review_out["trace"]
+                result["multi_agent"] = review_out["review"]
+                result["agent_status"] = review_out["review"].get("agent_status")
     except ModelCallLimitReached:
         raise
     except Exception as exc:
@@ -315,6 +324,32 @@ def _record(
     critic_review = state.get("critic_review") or {}
     swaps_applied = [item for item in (critic_review.get("applied") or []) if isinstance(item, dict)]
     swaps_rejected = [item for item in (critic_review.get("rejected") or []) if isinstance(item, dict)]
+    multi_agent = state.get("multi_agent") or None
+    if multi_agent:
+        agents_info = multi_agent.get("agents") or {}
+        multi_agent = {
+            "agent_status": multi_agent.get("agent_status"),
+            "reason": multi_agent.get("reason"),
+            "agents_run": [name for name, info in agents_info.items() if info.get("status") not in {None, "skipped"}],
+            "agents_skipped": multi_agent.get("skipped_agents") or {},
+            "proposals": {name: int(info.get("proposals") or 0) for name, info in agents_info.items()},
+            "applied": int((multi_agent.get("editor") or {}).get("applied") or 0),
+            "skipped": int((multi_agent.get("editor") or {}).get("skipped") or 0),
+            "conflicts": len(multi_agent.get("conflicts") or []),
+            "plan_changed": bool(multi_agent.get("plan_changed")),
+            "checks_before": multi_agent.get("checks_before"),
+            "checks_after": multi_agent.get("checks_after"),
+            "estimate_before_inr": multi_agent.get("estimate_before_inr"),
+            "estimate_after_inr": multi_agent.get("estimate_after_inr"),
+            "travel_minutes_before": multi_agent.get("travel_minutes_before"),
+            "travel_minutes_after": multi_agent.get("travel_minutes_after"),
+            "agent_tokens": {name: int(info.get("tokens") or 0) for name, info in agents_info.items()},
+            "agent_calls": {name: int(info.get("calls") or 0) for name, info in agents_info.items()},
+            "editor_tokens": int((multi_agent.get("editor") or {}).get("tokens") or 0),
+            "editor_calls": int((multi_agent.get("editor") or {}).get("calls") or 0),
+            "seconds": multi_agent.get("seconds"),
+            "fallback": multi_agent.get("agent_status") == "fallback",
+        }
     distinct_areas_per_day, real_area_stops, area_stop_count, real_area_stop_rate = _area_metrics(
         days, request.get("destination")
     )
@@ -337,6 +372,9 @@ def _record(
     return {
         "id": spec["id"],
         "planner": planner_name or ("rules" if state.get("fake_model") is not None else "llm"),
+        "mode": "multi_agent" if planner_name == "multi_agent" else "workflow",
+        "agent_status": state.get("agent_status"),
+        "multi_agent": multi_agent,
         "critic": state.get("critic_setting") or DEFAULT_PLANNER_CRITIC,
         "stamp": stamp,
         "destination": request.get("destination"),
@@ -513,7 +551,10 @@ def evaluate(
 
     if planner is None:
         def run_planner(spec, offline, retrieval_off):
-            return _plan_one(spec, offline, retrieval_off, no_query_ranking, critic_setting)
+            return _plan_one(
+                spec, offline, retrieval_off, no_query_ranking, critic_setting,
+                planner_name=planner_name,
+            )
     else:
         run_planner = planner
 
@@ -790,6 +831,47 @@ def _print_critic_comparison(settings_rows: dict[str, list[dict[str, Any]]]) -> 
     print("Cached answers hide timing and tokens, and the sample is small.")
 
 
+def _print_team_comparison(workflow_rows: list[dict[str, Any]], team_rows: list[dict[str, Any]]) -> None:
+    """Compare the standard live workflow with team review on shared drafted trips."""
+    workflow_ids = {row.get("id") for row in workflow_rows if _drafted(row)}
+    team_ids = {row.get("id") for row in team_rows if _drafted(row)}
+    shared_ids = workflow_ids & team_ids
+    print("\nSingle pipeline vs team review")
+    if not shared_ids:
+        print("No trips were drafted by both planners; comparison skipped.")
+        return
+    workflow_shared = [row for row in workflow_rows if row.get("id") in shared_ids]
+    team_shared = [row for row in team_rows if row.get("id") in shared_ids]
+    workflow = summarize(workflow_shared)
+    team = summarize(team_shared)
+    team_rows_all = [row for row in team_rows if _drafted(row)]
+    fallback_count = sum(1 for row in team_rows_all if (row.get("multi_agent") or {}).get("fallback"))
+    changed_count = sum(1 for row in team_rows_all if (row.get("multi_agent") or {}).get("plan_changed"))
+    print(f"Shared drafted trips: {len(shared_ids)}")
+    print("| Metric | workflow | team review | Clearly better |")
+    print("|---|---:|---:|---|")
+    metrics = [
+        ("Checks passed", "checks_passed_rate", "higher", 0.05, "percent"),
+        ("Trips passing every check", "all_checks_passed_rate", "higher", 0.05, "percent"),
+        ("Unsupported stops", "unsupported_stop_rate", "lower", 0.05, "percent"),
+        ("Interest coverage", "interest_coverage", "higher", 0.05, "percent"),
+        ("Budget pass rate", "budget_pass_rate", "higher", 0.05, "percent"),
+        ("Seconds per trip", "mean_seconds", "lower", 0.25, "number"),
+        ("Tokens per drafted trip", "mean_tokens_per_drafted_trip", "lower", 100.0, "number"),
+    ]
+    for label, key, direction, threshold, style in metrics:
+        left = workflow.get(key, 0.0)
+        right = team.get(key, 0.0)
+        winner = _multi_winner({"workflow": left, "team_review": right}, direction, threshold)
+        render = (lambda value: f"{value:.1%}") if style == "percent" else (lambda value: f"{value:.2f}")
+        print(f"| {label} | {render(left)} | {render(right)} | {winner} |")
+    print(f"| Estimate change where review ran | - | {changed_count}/{len(team_rows_all)} plans changed | not scored |")
+    print(f"| Fallback rate | - | {fallback_count}/{len(team_rows_all)} fell back | not scored |")
+    print(f"| Cost per plan (tokens) | {workflow.get('mean_tokens_per_drafted_trip', 0.0):.0f} | {team.get('mean_tokens_per_drafted_trip', 0.0):.0f} | not scored |")
+    print("Limits: small sample, cached answers, parallel calls serialised by provider pacing, "
+          "interest coverage biased toward the rules lexicon, and few trips where a change was possible.")
+
+
 def _print_paired_comparison(
     retrieval_rows: list[dict[str, Any]], no_retrieval_rows: list[dict[str, Any]]
 ) -> None:
@@ -822,11 +904,11 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.planner == "llm" and not args.live:
-        parser.error("--planner llm requires --live")
+    if args.planner in {"llm", "multi_agent"} and not args.live:
+        parser.error(f"--planner {args.planner} requires --live")
     if args.planner == "rules" and args.live:
-        parser.error("--live requires --planner llm")
-    mode = "live" if args.planner == "llm" else "offline"
+        parser.error("--live requires --planner llm or multi_agent")
+    mode = "live" if args.planner in {"llm", "multi_agent"} else "offline"
     retrieval_suffix = (
         "_no_retrieval" if args.no_retrieval
         else "_no_query_ranking" if args.no_query_ranking else ""
@@ -865,15 +947,17 @@ def main(argv: list[str] | None = None) -> int:
         selected_ids=selected_ids, omitted_rows=len(results) - len(reported),
         retrieval_note=retrieval_note,
     )
-    other_name = "llm" if args.planner == "rules" else "rules"
-    other_mode = "live" if other_name == "llm" else "offline"
+    other_name = {"rules": "llm", "llm": "rules", "multi_agent": "llm"}[args.planner]
+    other_mode = "live" if other_name in {"llm", "multi_agent"} else "offline"
     other_path = RESULTS_DIR / f"results_{other_name}{retrieval_suffix}.json"
     if other_name == "llm":
         partial_other = _partial_path(other_path)
         other_path = partial_other if partial_other.exists() and not other_path.exists() else other_path
     other_rows = _read_existing(other_path, other_mode, args.no_retrieval, args.no_query_ranking)
     if other_rows:
-        if args.planner == "rules":
+        if args.planner == "multi_agent":
+            _print_team_comparison(other_rows, reported)
+        elif args.planner == "rules":
             _print_comparison(reported, other_rows)
         else:
             _print_comparison(other_rows, reported)
