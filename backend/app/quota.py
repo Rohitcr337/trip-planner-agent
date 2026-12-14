@@ -180,3 +180,18 @@ def reserve_user_ask_call(user_id: int) -> int:
         limit,
         "Daily guide question limit reached. Showing guide excerpts instead.",
     )
+
+
+def get_multi_runs_per_user_per_day() -> int:
+    return _positive_int_env("MULTI_RUNS_PER_USER_PER_DAY", 2)
+
+
+def reserve_user_multi_run(user_id: int) -> int:
+    """Count one team-review planning run and return the user's remaining daily allowance."""
+    limit = get_multi_runs_per_user_per_day()
+    return _reserve_user_daily_call(
+        "user_daily_multi_runs",
+        user_id,
+        limit,
+        "Daily team review limit reached. Please use standard planning.",
+    )
