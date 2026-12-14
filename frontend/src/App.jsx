@@ -84,6 +84,7 @@ function Planner() {
   const [formRequest, setFormRequest] = useState(null);
   const [avoid, setAvoid] = useState([]);
   const [swapCount, setSwapCount] = useState(0);
+  const [askGuideEnabled, setAskGuideEnabled] = useState(true);
   const controllerRef = useRef(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -117,6 +118,7 @@ function Planner() {
   };
 
   const handleFormRequestChange = useCallback((request) => setFormRequest(request), []);
+  const handleOptionsChange = useCallback((options) => setAskGuideEnabled(options?.ask_guide_enabled !== false), []);
   const hasFormChanges = Boolean(plan.result && (!formRequest || requestKey(formRequest) !== requestKey(plan.request)));
 
   const replanWithAvoid = (nextAvoid) => {
@@ -157,7 +159,7 @@ function Planner() {
           <h2 id="form-heading" className="text-h3 text-text">
             Plan your trip
           </h2>
-          <TripForm onSubmit={(request) => startPlan(request, avoid)} onRequestChange={handleFormRequestChange} onAvoidChange={setAvoid} planning={plan.status === "planning"} />
+          <TripForm onSubmit={(request) => startPlan(request, avoid)} onRequestChange={handleFormRequestChange} onAvoidChange={setAvoid} onOptionsChange={handleOptionsChange} planning={plan.status === "planning"} />
         </section>
 
         <section aria-labelledby="results-heading" className="min-w-0">
@@ -222,7 +224,7 @@ function Planner() {
                 </>
               )}
               <ItineraryTimeline draft={plan.result?.draft ?? null} costsAreEstimates={plan.result?.costs_are_estimates === true} unresolved={plan.result?.unresolved ?? []} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
-              {plan.result && (
+              {plan.result && askGuideEnabled && (
                 <div className="mt-8">
                   <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />
                 </div>

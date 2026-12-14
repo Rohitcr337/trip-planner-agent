@@ -141,7 +141,7 @@ function OptionsSkeleton() {
   );
 }
 
-export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, planning = false }) {
+export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onOptionsChange, planning = false }) {
   const { user, openSignIn } = useAuth();
   const [load, setLoad] = useState({ status: "loading", options: null, message: "" });
   const [values, setValues] = useState(null);
@@ -175,6 +175,10 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, pla
   useEffect(() => {
     if (attempt > 0) summaryRef.current?.focus();
   }, [attempt]);
+
+  useEffect(() => {
+    if (load.status === "ready" && load.options) onOptionsChange?.(load.options);
+  }, [load.status, load.options, onOptionsChange]);
 
   useEffect(() => {
     if (values && load.options) {

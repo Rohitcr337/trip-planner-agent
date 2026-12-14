@@ -235,4 +235,13 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
     expect(await screen.findByText("From the guide")).toBeTruthy();
   });
+
+  it("hides the Ask the guide panel when options disable it", async () => {
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, ask_guide_enabled: false } });
+    streamPlan.mockImplementation(async (_request, onEvent) => onEvent({ type: "result", data: result }));
+    render(<App />);
+    await fillAndSubmit();
+    expect(await screen.findByRole("heading", { name: "Amber Fort" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Ask the guide" })).toBeNull();
+  });
 });

@@ -53,6 +53,17 @@ def test_ask_rejects_overlong_or_blank_question_and_unsupported_destination():
     assert client.post("/ask", json={"destination": "Atlantis", "question": "What to see?"}).status_code == 422
 
 
+def test_ask_disabled_returns_friendly_404(monkeypatch):
+    monkeypatch.setenv("ASK_GUIDE_ENABLED", "0")
+    with patch("backend.app.main.retrieve") as mocked_retrieve, \
+         patch("backend.app.main.ask") as mocked_ask:
+        resp = client.post("/ask", json={"destination": "Jaipur", "question": "Amber Fort hours?"})
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Ask the guide is not available in this deployment."
+    mocked_retrieve.assert_not_called()
+    mocked_ask.assert_not_called()
+
+
 def test_ask_returns_not_covered_when_no_passages_or_below_threshold(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "0")
     with patch("backend.app.main.retrieve", return_value=[]), \

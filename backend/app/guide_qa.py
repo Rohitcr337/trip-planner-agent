@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 from collections import OrderedDict
@@ -21,6 +22,14 @@ ASK_MIN_TERM_MATCHES = 1
 MAX_ASK_SENTENCES = 3
 MAX_EXCERPT_CHARS = 280
 MAX_ASK_CACHE_ENTRIES = 256
+
+
+def ask_guide_enabled() -> bool:
+    value = os.getenv("ASK_GUIDE_ENABLED")
+    if value is None:
+        return True
+    return value.strip().lower() not in {"0", "false"}
+
 
 ASK_STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "but", "if", "then", "else", "when", "where",

@@ -46,6 +46,7 @@ def test_options_returns_form_values():
     assert "history" in data["interest_suggestions"]
     assert "demo_mode" in data
     assert "mode_source" in data
+    assert "ask_guide_enabled" in data
     assert "login_required" in data
     assert data["trips_can_be_saved"] is True
 
@@ -81,6 +82,16 @@ def test_options_reports_demo_mode_and_login_requirement(monkeypatch):
         assert data["demo_mode"] is expected_demo
         assert data["mode_source"] == expected_source
         assert data["login_required"] is not expected_demo
+
+
+def test_options_reports_ask_guide_enabled(monkeypatch):
+    client = TestClient(main_module.app)
+    for value, expected in ((None, True), ("1", True), ("true", True), ("0", False), ("false", False)):
+        if value is None:
+            monkeypatch.delenv("ASK_GUIDE_ENABLED", raising=False)
+        else:
+            monkeypatch.setenv("ASK_GUIDE_ENABLED", value)
+        assert client.get("/options").json()["ask_guide_enabled"] is expected
 
 
 def test_cors_defaults_allow_both_local_frontend_origins(monkeypatch):

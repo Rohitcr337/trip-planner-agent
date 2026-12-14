@@ -41,9 +41,9 @@ from backend.app.quota import (
 )
 from backend.app.retrieve import IndexMissingError, retrieve
 from backend.app.guide_qa import (
-    ASK_TOP_K, AskBody, ask_prompt, build_citations, cache_ask, cached_ask,
-    clear_ask_cache, extractive_answer, not_covered_answer, qualify_passages,
-    verify_model_answer,
+    ASK_TOP_K, AskBody, ask_guide_enabled, ask_prompt, build_citations, cache_ask,
+    cached_ask, clear_ask_cache, extractive_answer, not_covered_answer,
+    qualify_passages, verify_model_answer,
 )
 from backend.app.http_guard import RequestGuardMiddleware
 from backend.app.schemas import TripRequest
@@ -199,6 +199,7 @@ def options():
         "interest_suggestions": list(INTEREST_SUGGESTIONS),
         "demo_mode": demo_mode,
         "mode_source": mode_source,
+        "ask_guide_enabled": ask_guide_enabled(),
         "login_required": not demo_mode,
         "trips_can_be_saved": True,
     }
@@ -263,6 +264,11 @@ def parse_trip(body: ParseTripBody, authorization: str | None = Header(default=N
 @app.post("/ask")
 def ask_guide(body: AskBody, authorization: str | None = Header(default=None)):
     """Answer a destination question strictly from retrieved guide passages."""
+    if not ask_guide_enabled():
+        raise HTTPException(
+            status_code=404,
+            detail="Ask the guide is not available in this deployment.",
+        )
     demo = demo_mode_enabled()
     user = current_user(authorization) if authorization and not demo else None
     scope = f"user:{user['id']}" if user else ("demo" if demo else "guest")
