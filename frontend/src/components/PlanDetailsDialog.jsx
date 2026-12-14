@@ -43,7 +43,25 @@ function reviewLines(critic) {
   return lines;
 }
 
-export default function PlanDetailsDialog({ open, onClose, checks = [], trace = [], critic = null, provider = "" }) {
+function multiAgentLines(multiAgent) {
+  if (!multiAgent || multiAgent.mode !== "multi_agent") return [];
+  if (multiAgent.agent_status === "fallback") {
+    return ["Team review could not finish, so we used standard planning."];
+  }
+  const agents = multiAgent.agents || {};
+  const editor = multiAgent.editor || {};
+  const lines = [
+    `Budget review: ${Number(agents.budget?.proposals || 0)} suggestions`,
+    `Route review: ${Number(agents.logistics?.proposals || 0)} suggestions`,
+    `Editor: applied ${Number(editor.applied || 0)}, skipped ${Number(editor.skipped || 0)}`,
+  ];
+  for (const item of multiAgent.skipped || []) {
+    if (item?.reason) lines.push(`Skipped ${item.id || "a suggestion"}: ${plainLanguage(item.reason)}`);
+  }
+  return lines;
+}
+
+export default function PlanDetailsDialog({ open, onClose, checks = [], trace = [], critic = null, provider = "", multiAgent = null }) {
   const panelRef = useRef(null);
   const closeRef = useRef(null);
   useEffect(() => {
@@ -98,6 +116,9 @@ export default function PlanDetailsDialog({ open, onClose, checks = [], trace = 
           <h3 id="made-heading" className="flex items-center gap-2 text-h3"><Route aria-hidden="true" className="size-5 text-primary" />How it was put together</h3>
           {reviewLines(critic).length > 0 && (
             <ul className="mt-4 space-y-2 text-small text-text-muted">{reviewLines(critic).map((line) => <li key={line}>{line}</li>)}</ul>
+          )}
+          {multiAgentLines(multiAgent).length > 0 && (
+            <ul className="mt-4 space-y-2 text-small text-text-muted">{multiAgentLines(multiAgent).map((line) => <li key={line}>{line}</li>)}</ul>
           )}
           {trace.length ? (
             <ol className="mt-4 space-y-3">

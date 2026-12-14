@@ -87,6 +87,7 @@ export function validateTrip(values, options) {
       interests,
       style: values.style,
       start_date: dateText || null,
+      ...(values.planningMode === "multi_agent" ? { mode: "multi_agent" } : {}),
     },
   };
 }
@@ -101,6 +102,7 @@ function initialValues(options) {
     otherInterests: "",
     style: options.styles.includes("relaxed") ? "relaxed" : options.styles[0] ?? "",
     startDate: "",
+    planningMode: "workflow",
   };
 }
 
@@ -470,6 +472,38 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
           </div>
           <FieldMessage id="trip-style" error={visibleErrors.style} />
         </fieldset>
+
+        {options.multi_agent_available && (
+          <fieldset className="min-w-0">
+            <legend className="text-small font-semibold text-text">Planning mode</legend>
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-control border border-border-strong bg-surface p-1">
+              {[
+                { value: "workflow", label: "Standard" },
+                { value: "multi_agent", label: "Team review (beta)" },
+              ].map((mode, index) => (
+                <label
+                  key={mode.value}
+                  className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-tag px-3 text-small font-semibold text-text transition-colors duration-(--duration-press) ease-standard hover:bg-surface-muted has-checked:bg-primary has-checked:text-on-primary has-checked:hover:bg-primary-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-not-allowed has-disabled:text-text-muted has-disabled:has-checked:bg-surface-muted"
+                >
+                  <input
+                    id={`trip-mode-${index}`}
+                    type="radio"
+                    name="trip-mode"
+                    value={mode.value}
+                    checked={values.planningMode === mode.value}
+                    onChange={() => update("planningMode", mode.value)}
+                    className="sr-only"
+                  />
+                  {values.planningMode === mode.value && <Check aria-hidden="true" className="size-4" />}
+                  {mode.label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-small text-text-muted">
+              A budget reviewer and a route reviewer check your plan and an editor combines their suggestions. Takes longer.
+            </p>
+          </fieldset>
+        )}
 
         <div>
           <label htmlFor="trip-start-date" className="text-small font-semibold text-text">

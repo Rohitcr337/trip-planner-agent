@@ -394,3 +394,84 @@ def test_demo_mode_uses_passage_grounded_plan_without_api_calls(tmp_path, monkey
     assert all(stop["sources"] for stop in stops)
     assert all(0 < len(stop["excerpt"]) <= 200 for stop in stops)
     assert all("passage_text" not in stop for stop in stops)
+
+
+def test_options_reports_multi_agent_availability(tmp_path, monkeypatch):
+    monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("SECONDARY_LLM_API_KEY", raising=False)
+    assert client.get("/options").json()["multi_agent_available"] is False
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    assert client.get("/options").json()["multi_agent_available"] is True
+
+
+def _multi_review_out():
+    return {
+        "draft": json.loads(DRAFT),
+        "checks": [],
+        "review": {
+            "mode": "multi_agent",
+            "agent_status": "completed",
+            "agents": {"budget": {"proposals": 2}, "logistics": {"proposals": 1}},
+            "editor": {"applied": 1, "skipped": 1},
+            "skipped": [{"id": "budget-2", "reason": "keeps food coverage"}],
+        },
+        "trace": [{"name": "Team review verified", "kind": "code", "outcome": "edited plan kept", "seconds": 0.1, "calls": 0}],
+        "events": [
+            "A budget reviewer is checking costs",
+            "A route reviewer is checking travel",
+            "The editor is combining their suggestions",
+        ],
+    }
+
+
+def test_plan_multi_agent_falls_back_with_notice_when_live_model_is_unavailable(tmp_path, monkeypatch):
+    monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("SECONDARY_LLM_API_KEY", raising=False)
+    headers = _auth_headers(tmp_path, monkeypatch)
+    with patch("backend.app.graph.nodes.ask", return_value=DRAFT), \
+         patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
+         patch("backend.app.graph.nodes.load_costs", return_value=CITY_COSTS), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("backend.app.main.agent_review.run_team_review") as review_run, \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        response = client.post("/plan", json={**REQUEST, "mode": "multi_agent"}, headers=headers)
+
+    assert response.status_code == 200
+    event_name, result = _events(response.text)[-1]
+    assert event_name == "result"
+    assert result["mode"] == "workflow"
+    assert result["agent_status"] == "not_requested"
+    assert result["notice"] == "Team review is not available for this plan, so standard planning was used."
+    review_run.assert_not_called()
+
+
+def test_plan_multi_agent_runs_team_review_for_signed_in_live_user(tmp_path, monkeypatch):
+    monkeypatch.setattr(quota, "CACHE_DIR", tmp_path)
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    headers = _auth_headers(tmp_path, monkeypatch)
+    with patch("backend.app.graph.nodes.ask", return_value=DRAFT), \
+         patch("backend.app.graph.nodes.retrieve", return_value=[PASSAGE]), \
+         patch("backend.app.graph.nodes.load_costs", return_value=CITY_COSTS), \
+         patch("backend.app.graph.nodes.geocode", return_value=None), \
+         patch("backend.app.main.agent_review.run_team_review", return_value=_multi_review_out()) as review_run, \
+         patch("backend.app.tools.httpx.get", side_effect=AssertionError("unexpected HTTP call")):
+        response = client.post("/plan", json={**REQUEST, "mode": "multi_agent"}, headers=headers)
+
+    assert response.status_code == 200
+    events = _events(response.text)
+    step_messages = [payload["message"] for name, payload in events if name == "step" and payload.get("name") == "multi_agent"]
+    assert step_messages == [
+        "A budget reviewer is checking costs",
+        "A route reviewer is checking travel",
+        "The editor is combining their suggestions",
+    ]
+    event_name, result = events[-1]
+    assert event_name == "result"
+    assert result["mode"] == "multi_agent"
+    assert result["agent_status"] == "completed"
+    assert result["multi_agent"]["agents"]["budget"]["proposals"] == 2
+    assert result["multi_agent"]["editor"]["applied"] == 1
+    assert result["draft"]["city"] == "Jaipur"
+    review_run.assert_called_once()

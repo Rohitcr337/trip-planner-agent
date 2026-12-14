@@ -240,6 +240,7 @@ function Planner() {
               trace={plan.result.trace || []}
               critic={plan.result.critic || null}
               provider={plan.result.provider || ""}
+              multiAgent={plan.result.multi_agent || null}
             />
           )}
         </section>

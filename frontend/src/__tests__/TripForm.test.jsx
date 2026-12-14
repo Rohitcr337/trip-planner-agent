@@ -43,6 +43,12 @@ describe("validation", () => {
     expect(validateTrip({ ...validValues, startDate: "2027-02-28" }, options).request.start_date).toBe("2027-02-28");
     expect(validateTrip({ ...validValues, startDate: "2027-02-30" }, options).errors.startDate).toBeTruthy();
   });
+
+  it("adds the team review mode only when it is selected", () => {
+    const available = { ...options, multi_agent_available: true };
+    expect(validateTrip(validValues, available).request.mode).toBeUndefined();
+    expect(validateTrip({ ...validValues, planningMode: "multi_agent" }, available).request.mode).toBe("multi_agent");
+  });
 });
 
 describe("TripForm", () => {
@@ -157,6 +163,26 @@ describe("TripForm", () => {
     fireEvent.change(screen.getByLabelText("Other interests"), { target: { value: "art" } });
     fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
     expect(onSubmit.mock.calls[0][0].interests).toEqual(["art"]);
+  });
+
+  it("shows the team review choice only when available and submits its mode", async () => {
+    fetchOptions.mockResolvedValue({ ok: true, options: { ...options, multi_agent_available: true } });
+    const onSubmit = vi.fn();
+    render(<TripForm onSubmit={onSubmit} />);
+    await screen.findByLabelText("Start date");
+    expect(screen.getByLabelText("Team review (beta)")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Team review (beta)"));
+    fireEvent.change(screen.getByLabelText("Destination"), { target: { value: "Goa" } });
+    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Food" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
+    expect(onSubmit.mock.calls[0][0].mode).toBe("multi_agent");
+  });
+
+  it("hides the team review choice when unavailable", async () => {
+    render(<TripForm onSubmit={vi.fn()} />);
+    await screen.findByLabelText("Start date");
+    expect(screen.queryByLabelText("Team review (beta)")).toBeNull();
   });
 
   it("disables controls and shows Planning... while planning", async () => {

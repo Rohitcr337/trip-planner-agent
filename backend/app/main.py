@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.auth import Credentials, CurrentUser, current_user, login, logout, register
 from backend.app import critic
+from backend.app.agent import review as agent_review
 from backend.app.graph.build import intake_graph, planning_graph
 from backend.app.graph.state import TripState
 from backend.app.fake_model import create_fake_model
@@ -37,6 +38,7 @@ from backend.app.quota import (
     limit_reached,
     record_user_model_call,
     reserve_user_ask_call,
+    reserve_user_multi_run,
     reserve_user_parse_call,
 )
 from backend.app.retrieve import IndexMissingError, retrieve
@@ -200,6 +202,7 @@ def options():
         "demo_mode": demo_mode,
         "mode_source": mode_source,
         "ask_guide_enabled": ask_guide_enabled(),
+        "multi_agent_available": model_key_configured() and not demo_mode,
         "login_required": not demo_mode,
         "trips_can_be_saved": True,
     }
@@ -388,10 +391,16 @@ def _planning_event_stream(
     critic_flag: bool = False,
     user_id: int | None = None,
     live: bool = False,
+    planning_mode: str = "workflow",
+    multi_notice: str | None = None,
 ) -> Iterator[str]:
     fake_model = create_fake_model(request.model_dump()) if demo else None
-    critic_setting = critic.resolve_critic_setting(
-        critic_flag, signed_in=user_id is not None, live=live,
+    critic_setting = (
+        "off"
+        if planning_mode == "multi_agent"
+        else critic.resolve_critic_setting(
+            critic_flag, signed_in=user_id is not None, live=live,
+        )
     )
     initial_state: TripState = {
         "user_input": request.model_dump(),
@@ -463,8 +472,21 @@ def _planning_event_stream(
                 "retryable": True,
             })
             return
+        multi_result = None
+        if planning_mode == "multi_agent":
+            review_out = agent_review.run_team_review(current)
+            current["draft"] = review_out["draft"]
+            current["checks"] = review_out["checks"]
+            current["trace"] = (current.get("trace") or []) + review_out["trace"]
+            multi_result = review_out["review"]
+            for message in review_out["events"]:
+                yield _event("step", {
+                    "name": "multi_agent",
+                    "message": message,
+                    "elapsed_seconds": 0,
+                })
         weather = (current.get("live_data") or {}).get("weather") or {}
-        notice = (
+        notice = multi_notice or (
             "Little guide material was found for this request, so suggestions are unverified"
             if not current.get("passages")
             else None
@@ -489,6 +511,9 @@ def _planning_event_stream(
             "revisions": current.get("revisions", 0),
             "unresolved": current.get("unresolved", []),
             "critic": current.get("critic_review"),
+            "mode": "multi_agent" if multi_result else "workflow",
+            "agent_status": (multi_result or {}).get("agent_status", "not_requested"),
+            "multi_agent": multi_result,
             "trace": current.get("trace", []),
             "avoid": request.avoid,
             "with_children": request.with_children,
@@ -586,6 +611,21 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
             remaining_calls = record_user_model_call(user["id"])
         except UserModelCallLimitReached as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
+    live = model_key_configured() and not demo
+    requested_mode = request.get("mode") if isinstance(request, dict) else None
+    wants_multi = requested_mode in {"multi_agent", "agent"}
+    planning_mode = "workflow"
+    multi_notice = None
+    if wants_multi:
+        if user_id is None or not live:
+            multi_notice = "Team review is not available for this plan, so standard planning was used."
+        else:
+            try:
+                reserve_user_multi_run(user_id)
+            except UserModelCallLimitReached:
+                multi_notice = "Daily team review limit reached, so standard planning was used."
+            else:
+                planning_mode = "multi_agent"
     critic_flag = bool(request.get("critic")) if isinstance(request, dict) else False
     return StreamingResponse(
         _planning_event_stream(
@@ -594,7 +634,9 @@ def plan(request: dict, authorization: str | None = Header(default=None)):
             remaining_calls=remaining_calls,
             critic_flag=critic_flag,
             user_id=user_id,
-            live=model_key_configured() and not demo,
+            live=live,
+            planning_mode=planning_mode,
+            multi_notice=multi_notice,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

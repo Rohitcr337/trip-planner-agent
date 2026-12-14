@@ -97,6 +97,35 @@ describe("App", () => {
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 
+  it("shows team review decisions inside plan details", async () => {
+    const multiAgent = {
+      mode: "multi_agent",
+      agent_status: "completed",
+      agents: { budget: { proposals: 2 }, logistics: { proposals: 1 } },
+      editor: { applied: 1, skipped: 1 },
+      skipped: [{ id: "budget-2", reason: "keeps food coverage" }],
+    };
+    streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({ type: "result", data: { ...result, mode: "multi_agent", agent_status: "completed", multi_agent: multiAgent } }));
+    render(<App />);
+    await fillAndSubmit();
+    await screen.findByRole("heading", { name: "Amber Fort" });
+    fireEvent.click(screen.getByRole("button", { name: "Plan details" }));
+    expect(screen.getByText("Budget review: 2 suggestions")).toBeTruthy();
+    expect(screen.getByText("Route review: 1 suggestions")).toBeTruthy();
+    expect(screen.getByText("Editor: applied 1, skipped 1")).toBeTruthy();
+    expect(screen.getByText(/Skipped budget-2: keeps food coverage/)).toBeTruthy();
+  });
+
+  it("shows the calm fallback line when team review cannot finish", async () => {
+    const multiAgent = { mode: "multi_agent", agent_status: "fallback", agents: {}, editor: {}, skipped: [] };
+    streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({ type: "result", data: { ...result, mode: "multi_agent", agent_status: "fallback", multi_agent: multiAgent } }));
+    render(<App />);
+    await fillAndSubmit();
+    await screen.findByRole("heading", { name: "Amber Fort" });
+    fireEvent.click(screen.getByRole("button", { name: "Plan details" }));
+    expect(screen.getByText("Team review could not finish, so we used standard planning.")).toBeTruthy();
+  });
+
   it("explains an unavailable forecast under the plan heading", async () => {
     streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({
       type: "result",
