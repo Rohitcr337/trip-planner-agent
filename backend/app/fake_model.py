@@ -11,8 +11,8 @@ from backend.app.itinerary import kind_from_name, kind_from_section
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS
 from backend.app.costs import estimate_stop_cost
 from backend.app.candidate_rules import (
-    EXCLUDE_NAME_WORDS, FOOD_CANDIDATE_WORDS, canonical_interests,
-    interest_score,
+    EXCLUDE_NAME_WORDS, FAMILY_WORDS, FOOD_CANDIDATE_WORDS, MEAT_WORDS,
+    NIGHTLIFE_WORDS, canonical_interests, contains_any_word, interest_score,
 )
 
 
@@ -354,12 +354,28 @@ def _named_place_candidates(
     return extra
 
 
+def _candidate_preference_text(candidate: dict[str, Any]) -> str:
+    return " ".join(
+        str(candidate.get(field) or "")
+        for field in ("name", "kind", "description", "excerpt")
+    )
+
+
+def _candidate_is_food(candidate: dict[str, Any]) -> bool:
+    text = _candidate_preference_text(candidate)
+    kind = candidate.get("kind") or kind_from_name(text)
+    return kind == "food"
+
+
 def build_candidate_pool(
     interest_passages: list[dict[str, Any]],
     baseline_passages: list[dict[str, Any]],
     all_passages: list[dict[str, Any]],
     city: str,
     interests: list[str],
+    *,
+    diet: str = "any",
+    with_children: bool = False,
 ) -> list[dict[str, Any]]:
     """Parse ranked interest passages and guide-order baseline items as candidates."""
     selected_items = _all_items(interest_passages, city, interests=interests, allow_thin=True)
@@ -460,6 +476,32 @@ def build_candidate_pool(
         all_passages, city, passage_ids, seen_names,
         include_food=include_food, shop_filter=shop_filter,
     ))
+
+    if diet == "vegetarian":
+        result = [
+            candidate for candidate in result
+            if not (
+                _candidate_is_food(candidate)
+                and contains_any_word(
+                    f"{candidate.get('name', '')} {candidate.get('description', '')}",
+                    MEAT_WORDS,
+                )
+            )
+        ]
+    if with_children:
+        result = [
+            candidate for candidate in result
+            if not contains_any_word(
+                f"{candidate.get('name', '')} {candidate.get('description', '')}",
+                NIGHTLIFE_WORDS,
+            )
+        ]
+        result = sorted(
+            result,
+            key=lambda candidate: 0 if contains_any_word(
+                _candidate_preference_text(candidate), FAMILY_WORDS
+            ) else 1,
+        )
 
     def prompt_candidate_size(candidate: dict[str, Any]) -> int:
         serialized = json.dumps(
@@ -701,6 +743,8 @@ class FakeModel:
         style = str(self.request.get("style", "relaxed"))
         interests = [str(value).casefold() for value in self.request.get("interests", [])]
         avoid = [str(value) for value in self.request.get("avoid", [])]
+        diet = str(self.request.get("diet") or "any")
+        with_children = bool(self.request.get("with_children"))
         food_interest = any(
             word in " ".join(interests)
             for word in ("food", "eat", "restaurant", "cuisine", "dining")
@@ -711,7 +755,7 @@ class FakeModel:
         primary = _all_items(
             self.passages[:self.primary_count], city, interests=interests
         )
-        target_per_day = len(slots)
+        target_per_day = min(len(slots), 3) if with_children else len(slots)
         target_total = days * target_per_day
         items = list(primary)
         if len(items) < target_total:
@@ -731,6 +775,26 @@ class FakeModel:
             item for item in items
             if not _matches_avoid(item["name"], avoid)
         ]
+        if diet == "vegetarian":
+            items = [
+                item for item in items
+                if not (
+                    _item_kind(item, interests) == "food"
+                    and contains_any_word(
+                        f"{item['name']} {item['description']}", MEAT_WORDS
+                    )
+                )
+            ]
+        if with_children:
+            items = [
+                item for item in items
+                if not contains_any_word(
+                    f"{item['name']} {item['description']}", NIGHTLIFE_WORDS
+                )
+            ]
+            items.sort(key=lambda item: 0 if contains_any_word(
+                f"{item['name']} {item['description']}", FAMILY_WORDS
+            ) else 1)
         food_items = [item for item in items if _item_kind(item, interests) == "food"]
         day_rows = []
         stop_total = 0.0

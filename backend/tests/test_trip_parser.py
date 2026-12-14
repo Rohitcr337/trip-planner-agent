@@ -41,6 +41,7 @@ def test_rules_parse_form_fields_aliases_date_interests_and_avoid():
         "destination": "Chennai", "days": 3, "budget": 50_000,
         "interests": ["food", "culture"], "style": "relaxed",
         "start_date": "2027-01-05", "avoid": ["Marina Beach"],
+        "with_children": None, "diet": None,
     }
 
 

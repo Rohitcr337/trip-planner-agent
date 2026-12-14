@@ -33,6 +33,14 @@ class TripRequest(BaseModel):
         max_length=20,
         description="Place names that should not appear in the itinerary.",
     )
+    with_children: bool = Field(
+        default=False,
+        description="Family-friendly planning: avoid nightlife and cap each day at three stops.",
+    )
+    diet: Literal["any", "vegetarian"] = Field(
+        default="any",
+        description="Food preference: 'any' or 'vegetarian'.",
+    )
 
     @field_validator("interests")
     @classmethod

@@ -719,7 +719,7 @@ def test_no_query_ranking_keeps_baseline_candidates_but_skips_query_passages():
         prompts.append(prompt)
         return answer
 
-    def fake_pool(interest_passages, baseline_passages, all_passages, city, interests):
+    def fake_pool(interest_passages, baseline_passages, all_passages, city, interests, **kwargs):
         pool_calls.append((interest_passages, baseline_passages, all_passages))
         return candidates
 

@@ -78,6 +78,7 @@ class Stop(BaseModel):
     kind: Literal["sight", "activity", "food"] | None = None
     sources: list[Source] = Field(default_factory=list)
     unverified: bool = False
+    reasons: list[str] = Field(default_factory=list)
 
 
 class DailyWeather(BaseModel):
@@ -164,6 +165,8 @@ Request:
 - style: {request.get("style")}
 - start date: {request.get("start_date") or "not provided"}
 - avoid: {json.dumps(request.get("avoid", []), ensure_ascii=False)}
+- with children: {"yes" if request.get("with_children") else "no"}
+- diet: {request.get("diet") or "any"}
 
 {"Numbered place candidates:" if candidate_mode else "Retrieved passages:"}
 {candidate_text if candidate_mode else passage_text}
@@ -187,6 +190,8 @@ Rules:
 - Keep each day's stops in a sensible geographic order using area for the neighbourhood or district.
 - Fit the budget using the cost estimates and say so in assumptions.
 - For relaxed style use at most 3 stops a day; for packed style use at most 5.
+- If diet is vegetarian, do not select food stops whose name or excerpt mentions meat, seafood, or eggs; no place is labelled vegetarian.
+- If with children is yes, avoid nightlife stops, prefer family-friendly places, and use at most 3 stops per day.
 """
 
     if feedback or previous_draft is not None:

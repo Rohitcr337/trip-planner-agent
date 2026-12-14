@@ -50,8 +50,8 @@ from backend.app.schemas import TripRequest
 from backend.app.tools import CITY_COORDS
 from backend.app.query_expansions import INTEREST_SUGGESTIONS
 from backend.app.trip_parser import (
-    ParseTripBody, SUPPORTED_DESTINATIONS, cache_parse, cached_parse,
-    extract_model_object, merge_proposal, missing_fields, model_prompt,
+    ParseTripBody, SUPPORTED_DESTINATIONS, apply_preference_defaults, cache_parse,
+    cached_parse, extract_model_object, merge_proposal, missing_fields, model_prompt,
     model_result_values, parse_rules, validate_complete_trip,
 )
 from backend.app.trips import (
@@ -243,6 +243,7 @@ def parse_trip(body: ParseTripBody, authorization: str | None = Header(default=N
                     logger.warning("Trip description model assistance was unavailable")
                     message = "Some details could not be filled. Please review the form manually."
 
+    proposal = apply_preference_defaults(proposal)
     if unsupported:
         proposal["destination"] = None
     else:
@@ -438,6 +439,8 @@ def _planning_event_stream(
                 "critic": current.get("critic_review"),
                 "trace": current.get("trace", []),
                 "avoid": request.avoid,
+                "with_children": request.with_children,
+                "diet": request.diet,
                 "costs_are_estimates": True,
                 "demo": demo,
                 "provider": (current.get("provider_info") or {}).get(
@@ -488,6 +491,8 @@ def _planning_event_stream(
             "critic": current.get("critic_review"),
             "trace": current.get("trace", []),
             "avoid": request.avoid,
+            "with_children": request.with_children,
+            "diet": request.diet,
             "costs_are_estimates": True,
             "demo": demo,
             "provider": (current.get("provider_info") or {}).get(

@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from backend.app.candidate_rules import stop_reasons
 from backend.app.checks import run_checks
 from backend.app.costs import estimate_stop_cost, load_costs, minimum_fixed_cost
 from backend.app import critic
@@ -344,7 +345,9 @@ def retrieve_node(state: TripState) -> TripState:
     candidate_passages = retrieve_candidate_passages(destination)
     candidates = build_candidate_pool(
         interest_passages, baseline_passages,
-        passages + candidate_passages, destination, interests
+        passages + candidate_passages, destination, interests,
+        diet=str(request.get("diet") or "any"),
+        with_children=bool(request.get("with_children")),
     )
     if fake_model is not None:
         fake_model.set_candidates(candidates)
@@ -787,10 +790,13 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 used_candidate_ids.add(candidate_id)
                 if excerpt_key:
                     seen_candidate_excerpts.add(excerpt_key)
-                completed_stops.append(_candidate_stop(
+                completed_stop = _candidate_stop(
                     candidate, candidate_id, costs, len(completed_stops),
                     notes=notes, outdoor=outdoor,
-                ))
+                )
+                if completed_stop is not None:
+                    completed_stop["reasons"] = stop_reasons(request, completed_stop)
+                completed_stops.append(completed_stop)
                 continue
             name = raw_stop.get("name")
             if not isinstance(name, str) or not name.strip():
@@ -880,6 +886,7 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 not completed_stop["sources"]
                 or (state.get("fake_model") is None and resolved_kind is None)
             )
+            completed_stop["reasons"] = stop_reasons(request, completed_stop)
             completed_stops.append(completed_stop)
         day_value = raw_day.get("day", day_index)
         if isinstance(day_value, bool) or not isinstance(day_value, int) or day_value <= 0:
@@ -892,6 +899,17 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
 
     assumptions = _optional_assumptions(payload.get("assumptions"), optional_notes)
     assumptions.extend(optional_notes)
+    vegetarian_food_count = sum(
+        1 for candidate in candidates if _candidate_kind(candidate) == "food"
+    )
+    few_vegetarian_food = (
+        request.get("diet") == "vegetarian"
+        and vegetarian_food_count < int(request.get("days") or 0)
+    )
+    if few_vegetarian_food:
+        assumption = "Our guides list few vegetarian-specific places here; check menus before you go."
+        if assumption not in assumptions:
+            assumptions.append(assumption)
     if not passages:
         assumption = "Little guide material was found for this request, so suggestions are unverified."
         if assumption not in assumptions:

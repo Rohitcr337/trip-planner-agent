@@ -33,6 +33,44 @@ FOOD_CANDIDATE_WORDS = (
     "food stalls", "sweet shop", "sweets", "thali", "dhaba", "street food",
 )
 
+MEAT_WORDS = frozenset({
+    "chicken", "mutton", "lamb", "beef", "pork", "fish", "prawn", "shrimp",
+    "crab", "seafood", "egg", "kebab",
+})
+NIGHTLIFE_WORDS = frozenset({
+    "nightclub", "club", "bar", "pub", "rave", "casino", "nightlife", "party",
+})
+FAMILY_WORDS = frozenset({
+    "family", "children", "kids", "park", "zoo", "museum", "beach", "garden",
+})
+
+
+def contains_any_word(text: str, words) -> bool:
+    searchable = str(text or "").casefold()
+    return any(
+        re.search(rf"\b{re.escape(word)}\b", searchable)
+        for word in words
+    )
+
+
+def stop_reasons(request: dict[str, Any], stop: dict[str, Any]) -> list[str]:
+    """Return up to two evidence-backed labels for a finished stop."""
+    kind = stop.get("kind")
+    text = " ".join(
+        str(stop.get(field) or "")
+        for field in ("name", "kind", "excerpt", "notes", "area")
+    )
+    reasons: list[str] = []
+    if request.get("with_children") and contains_any_word(text, FAMILY_WORDS):
+        reasons.append("Good with children")
+    requested = canonical_interests(request.get("interests") or [])
+    for interest in INTEREST_LEXICON:
+        if interest in requested and interest_score([interest], text, kind) > 0:
+            reasons.append(f"Matches {interest}")
+        if len(reasons) >= 2:
+            break
+    return reasons[:2]
+
 
 def _tokens(value: str) -> set[str]:
     result = set()

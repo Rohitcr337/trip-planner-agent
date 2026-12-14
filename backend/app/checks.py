@@ -5,6 +5,7 @@ import logging
 import re
 from typing import NamedTuple, Any
 
+from backend.app.candidate_rules import MEAT_WORDS, NIGHTLIFE_WORDS, contains_any_word
 from backend.app.costs import MEALS_PER_DAY
 from backend.app.tools import get_distance
 
@@ -94,6 +95,7 @@ def check_budget(draft: dict, request: dict, costs: dict) -> CheckResult:
 
 def check_logistics(draft: dict, request: dict, live_data: dict) -> CheckResult:
     style = request.get("style", "relaxed")
+    stop_limit = 3 if request.get("with_children") else MAX_STOPS_PER_DAY.get(style, 3)
     flags: list[str] = []
     notes: list[str] = []
     weather = live_data.get("weather") or {}
@@ -105,8 +107,8 @@ def check_logistics(draft: dict, request: dict, live_data: dict) -> CheckResult:
     for day_index, day in enumerate(_days(draft), 1):
         number = day.get("day", day_index)
         stops = day.get("stops", [])
-        if len(stops) > MAX_STOPS_PER_DAY.get(style, 3):
-            flags.append(f"Day {number} has {len(stops)} stops; maximum for {style} style is {MAX_STOPS_PER_DAY.get(style, 3)}.")
+        if len(stops) > stop_limit:
+            flags.append(f"Day {number} has {len(stops)} stops; maximum for this trip is {stop_limit}.")
         travel = 0.0
         active = sum(float(stop.get("duration_minutes") or 0) for stop in stops)
         prior_point = None
@@ -204,6 +206,37 @@ def check_avoid(draft: dict, request: dict) -> CheckResult:
     return CheckResult(True, "No avoided places appear in the plan.")
 
 
+def _preference_stop_text(stop: dict) -> str:
+    return " ".join(
+        str(stop.get(field) or "")
+        for field in ("name", "notes", "excerpt", "area")
+    )
+
+
+def check_preferences(draft: dict, request: dict) -> CheckResult:
+    diet = request.get("diet") or "any"
+    with_children = bool(request.get("with_children"))
+    if diet != "vegetarian" and not with_children:
+        return CheckResult(True, "No dietary or family preferences were requested.")
+    violations: list[str] = []
+    for day_index, day in enumerate(_days(draft), 1):
+        number = day.get("day", day_index)
+        stops = day.get("stops", [])
+        if with_children and len(stops) > 3:
+            violations.append(f"Day {number} has {len(stops)} stops; family trips are capped at 3.")
+        for stop in stops:
+            name = str(stop.get("name", "unnamed stop"))
+            text = _preference_stop_text(stop)
+            kind = stop.get("kind")
+            if diet == "vegetarian" and kind in {"food", None} and contains_any_word(text, MEAT_WORDS):
+                violations.append(f"Day {number}, {name} may include meat, seafood, or eggs.")
+            if with_children and contains_any_word(text, NIGHTLIFE_WORDS):
+                violations.append(f"Day {number}, {name} looks like a nightlife stop.")
+    if violations:
+        return CheckResult(False, " ".join(violations))
+    return CheckResult(True, "Dietary and family preferences are respected.")
+
+
 def check_grounding(draft: dict, passages: list[dict]) -> CheckResult:
     """Require most stops to be grounded in retrieved guide passages."""
     if not passages:
@@ -241,6 +274,7 @@ def run_checks(state: dict[str, Any]) -> list[dict[str, Any]]:
             ("logistics", check_logistics(draft, request, live_data)),
             ("sources", check_sources(draft)),
             ("avoid", check_avoid(draft, request)),
+            ("preferences", check_preferences(draft, request)),
             ("grounding", check_grounding(draft, state.get("passages") or [])),
         )
     ]
