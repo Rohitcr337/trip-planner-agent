@@ -6,13 +6,17 @@ import { fetchOptions, parseTripDescription } from "../api.js";
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), parseTripDescription: vi.fn() }));
 
 const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }, { name: "Chennai", lat: 13.1, lon: 80.3 }, { name: "Goa", lat: 15.5, lon: 73.8 }], styles: ["relaxed", "packed"], day_range: { min: 1, max: 7 }, forecast_window: { start: "2026-11-24", end: "2026-12-09" }, interest_suggestions: ["history", "food"] };
-const validValues = { destination: "Jaipur", days: "3", budget: "15000", interests: ["history"], otherInterests: "", style: "relaxed", startDate: "" };
+const validValues = { destination: "Jaipur", days: "3", budget: "15000", interests: ["history"], otherInterests: "", style: "relaxed", startDate: "", withChildren: false, diet: "any" };
 
 beforeEach(() => {
   fetchOptions.mockResolvedValue({ ok: true, options });
   parseTripDescription.mockResolvedValue({ ok: false, message: "Unavailable" });
 });
 afterEach(() => vi.clearAllMocks());
+
+async function openDescription() {
+  fireEvent.click(screen.getByRole("button", { name: "Describe your trip" }));
+}
 
 describe("validation", () => {
   it.each([0, 8, 1.5, "", "no", Infinity])("rejects invalid days %s", (days) => {
@@ -44,6 +48,13 @@ describe("validation", () => {
     expect(validateTrip({ ...validValues, startDate: "2027-02-30" }, options).errors.startDate).toBeTruthy();
   });
 
+  it("includes dietary and family preferences in the request", () => {
+    const outcome = validateTrip({ ...validValues, withChildren: true, diet: "vegetarian" }, options);
+    expect(outcome.request.with_children).toBe(true);
+    expect(outcome.request.diet).toBe("vegetarian");
+    expect(validateTrip(validValues, options).request).toMatchObject({ with_children: false, diet: "any" });
+  });
+
   it("adds the team review mode only when it is selected", () => {
     const available = { ...options, multi_agent_available: true };
     expect(validateTrip(validValues, available).request.mode).toBeUndefined();
@@ -52,15 +63,30 @@ describe("validation", () => {
 });
 
 describe("TripForm", () => {
+  it("groups the form with helper text and keeps the description collapsed", async () => {
+    render(<TripForm onSubmit={vi.fn()} />);
+    await screen.findByLabelText("Start date");
+    expect(screen.getByRole("heading", { name: "Where and when" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your trip" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Preferences" })).toBeTruthy();
+    expect(screen.getByText("Choose your destination and an optional start date.")).toBeTruthy();
+    expect(screen.getByText("Set your budget, trip length and pace.")).toBeTruthy();
+    expect(screen.getByText("Pick interests and any food or family needs.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Describe your trip" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Describe your trip" }));
+    expect(screen.getByRole("textbox", { name: "Describe your trip" })).toBeTruthy();
+  });
+
   it("fills suggested fields for review without starting a plan", async () => {
     const onSubmit = vi.fn();
     const onAvoidChange = vi.fn();
     parseTripDescription.mockResolvedValue({ ok: true, data: {
-      request: { destination: "Goa", days: 2, budget: 25000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-03", avoid: ["Example Fort"] },
+      request: { destination: "Goa", days: 2, budget: 25000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-03", avoid: ["Example Fort"], with_children: true, diet: "vegetarian" },
       missing: [], mode: "rules", message: null,
     } });
     render(<TripForm onSubmit={onSubmit} onAvoidChange={onAvoidChange} />);
     await screen.findByLabelText("Start date");
+    await openDescription();
     fireEvent.change(screen.getByRole("textbox", { name: "Describe your trip" }), { target: { value: "Two days, a budget, and food" } });
     fireEvent.click(screen.getByRole("button", { name: "Fill the form" }));
     await waitFor(() => expect(screen.getByLabelText("Days").value).toBe("2"));
@@ -70,6 +96,8 @@ describe("TripForm", () => {
     expect(screen.getByLabelText("Other interests").value).toBe("cycling");
     expect(screen.getByLabelText("Packed").checked).toBe(true);
     expect(screen.getByLabelText("Start date").value).toBe("2026-12-03");
+    expect(screen.getByLabelText("Vegetarian").checked).toBe(true);
+    expect(screen.getByRole("switch", { name: "Travelling with children" }).getAttribute("aria-checked")).toBe("true");
     expect(onAvoidChange).toHaveBeenCalledWith(["Example Fort"]);
     expect(screen.getByRole("status").textContent).toMatch(/review them before planning/i);
     expect(onSubmit).not.toHaveBeenCalled();
@@ -82,6 +110,7 @@ describe("TripForm", () => {
     } });
     render(<TripForm onSubmit={vi.fn()} />);
     await screen.findByLabelText("Start date");
+    await openDescription();
     fireEvent.change(screen.getByRole("textbox", { name: "Describe your trip" }), { target: { value: "A short idea" } });
     fireEvent.click(screen.getByRole("button", { name: "Fill the form" }));
     expect((await screen.findByRole("status")).textContent).toContain("Could not find: destination, days, budget, interests, style.");
@@ -91,6 +120,7 @@ describe("TripForm", () => {
     parseTripDescription.mockResolvedValue({ ok: false, message: "Please try again." });
     render(<TripForm onSubmit={vi.fn()} />);
     await screen.findByLabelText("Start date");
+    await openDescription();
     fireEvent.change(screen.getByRole("textbox", { name: "Describe your trip" }), { target: { value: "Some trip" } });
     fireEvent.click(screen.getByRole("button", { name: "Fill the form" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Please try again.");
@@ -149,7 +179,20 @@ describe("TripForm", () => {
     fireEvent.click(screen.getByLabelText("Packed"));
     fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-12-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
-    expect(onSubmit).toHaveBeenCalledWith({ destination: "Goa", days: 2, budget: 12000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-01" }, options);
+    expect(onSubmit).toHaveBeenCalledWith({ destination: "Goa", days: 2, budget: 12000, interests: ["food", "cycling"], style: "packed", start_date: "2026-12-01", with_children: false, diet: "any" }, options);
+  });
+
+  it("submits vegetarian and family preferences", async () => {
+    const onSubmit = vi.fn();
+    render(<TripForm onSubmit={onSubmit} />);
+    await screen.findByRole("button", { name: "Plan my trip" });
+    fireEvent.change(screen.getByLabelText("Destination"), { target: { value: "Jaipur" } });
+    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "9000" } });
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.click(screen.getByLabelText("Vegetarian"));
+    fireEvent.click(screen.getByRole("switch", { name: "Travelling with children" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ with_children: true, diet: "vegetarian" });
   });
 
   it("can deselect an interest and submit custom interests alone", async () => {
@@ -165,12 +208,13 @@ describe("TripForm", () => {
     expect(onSubmit.mock.calls[0][0].interests).toEqual(["art"]);
   });
 
-  it("shows the team review choice only when available and submits its mode", async () => {
+  it("keeps team review inside Advanced and submits its mode", async () => {
     fetchOptions.mockResolvedValue({ ok: true, options: { ...options, multi_agent_available: true } });
     const onSubmit = vi.fn();
     render(<TripForm onSubmit={onSubmit} />);
     await screen.findByLabelText("Start date");
-    expect(screen.getByLabelText("Team review (beta)")).toBeTruthy();
+    expect(screen.queryByLabelText("Team review (beta)")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     fireEvent.click(screen.getByLabelText("Team review (beta)"));
     fireEvent.change(screen.getByLabelText("Destination"), { target: { value: "Goa" } });
     fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
@@ -179,9 +223,10 @@ describe("TripForm", () => {
     expect(onSubmit.mock.calls[0][0].mode).toBe("multi_agent");
   });
 
-  it("hides the team review choice when unavailable", async () => {
+  it("hides Advanced when team review is unavailable", async () => {
     render(<TripForm onSubmit={vi.fn()} />);
     await screen.findByLabelText("Start date");
+    expect(screen.queryByRole("button", { name: "Advanced" })).toBeNull();
     expect(screen.queryByLabelText("Team review (beta)")).toBeNull();
   });
 

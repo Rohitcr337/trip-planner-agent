@@ -96,6 +96,9 @@ function Planner() {
     interests: request?.interests,
     style: request?.style,
     start_date: request?.start_date,
+    with_children: request?.with_children === true,
+    diet: request?.diet === "vegetarian" ? "vegetarian" : "any",
+    mode: request?.mode === "multi_agent" ? "multi_agent" : "workflow",
   });
 
   const startPlan = async (request, nextAvoid = avoid) => {

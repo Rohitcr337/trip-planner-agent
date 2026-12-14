@@ -136,7 +136,31 @@ function DaySection({ day, swapping, onSwap }) {
 export default function ItineraryTimeline({ draft, status = "idle", unresolved = [], costsAreEstimates = false, onSwap, swapping = false }) {
   const [activeDay, setActiveDay] = useState(draft?.days?.[0]?.day);
   if (!draft) {
-    if (status === "planning") return <section aria-label="Loading itinerary" aria-busy="true" className="rounded-card bg-surface p-8 text-center shadow-1"><p className="text-small text-text-muted">Building your day-by-day plan…</p></section>;
+    if (status === "planning") {
+      return (
+        <section aria-label="Loading itinerary" aria-busy="true" className="space-y-6">
+          <span className="sr-only">Building your day-by-day plan…</span>
+          <div aria-hidden="true" className="rounded-card bg-surface p-6 shadow-1">
+            <div className="h-6 w-40 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+            <div className="mt-4 h-4 w-3/4 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+            <div className="mt-2 h-4 w-1/2 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+          </div>
+          {[0, 1, 2].map((card) => (
+            <div key={card} aria-hidden="true" className="rounded-card bg-surface p-6 shadow-1">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div className="h-5 w-1/3 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+                  <div className="h-4 w-2/3 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+                  <div className="h-4 w-1/2 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+                </div>
+                <div className="h-10 w-16 animate-pulse rounded-tag bg-surface-muted motion-reduce:animate-none" />
+              </div>
+              <div className="mt-5 h-16 animate-pulse rounded-control bg-surface-muted motion-reduce:animate-none" />
+            </div>
+          ))}
+        </section>
+      );
+    }
     if (status === "complete" || unresolved.length) return <section aria-labelledby="timeline-heading" className="rounded-card bg-surface p-6 shadow-1"><h3 id="timeline-heading" className="text-h3">No itinerary was drafted</h3>{unresolved.length > 0 && <ul className="mt-4 list-disc space-y-2 pl-5 text-small text-text-muted">{unresolved.map((issue, index) => <li key={index}>{plainLanguage(issue)}</li>)}</ul>}</section>;
     return <section className="rounded-card bg-surface p-8 text-center shadow-1" aria-label="Itinerary preview"><p className="flex items-center justify-center gap-2 text-text-muted"><MapPin aria-hidden="true" className="size-5" />Your next trip starts here</p><p className="mt-2 text-small text-text-muted">Describe your trip and press Plan my trip.</p></section>;
   }

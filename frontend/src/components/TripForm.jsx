@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CircleAlert } from "lucide-react";
+import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import { fetchOptions, parseTripDescription } from "../api.js";
 import { useAuth } from "./AuthProvider.jsx";
 import ErrorAlert from "./ErrorAlert.jsx";
@@ -87,6 +87,8 @@ export function validateTrip(values, options) {
       interests,
       style: values.style,
       start_date: dateText || null,
+      with_children: values.withChildren === true,
+      diet: values.diet === "vegetarian" ? "vegetarian" : "any",
       ...(values.planningMode === "multi_agent" ? { mode: "multi_agent" } : {}),
     },
   };
@@ -102,6 +104,8 @@ function initialValues(options) {
     otherInterests: "",
     style: options.styles.includes("relaxed") ? "relaxed" : options.styles[0] ?? "",
     startDate: "",
+    withChildren: false,
+    diet: "any",
     planningMode: "workflow",
   };
 }
@@ -143,6 +147,30 @@ function OptionsSkeleton() {
   );
 }
 
+function GroupHeading({ id, title, helper }) {
+  return (
+    <div>
+      <h3 id={id} className="text-large font-semibold text-text">{title}</h3>
+      <p className="mt-1 text-small text-text-muted">{helper}</p>
+    </div>
+  );
+}
+
+function DisclosureButton({ open, controls, onClick, children }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onClick}
+      className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-small font-semibold text-primary hover:bg-primary-soft"
+    >
+      {children}
+      <ChevronDown aria-hidden="true" className={`size-4 transition-transform duration-(--duration-press) ease-standard motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
+
 export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onOptionsChange, planning = false }) {
   const { user, openSignIn } = useAuth();
   const [load, setLoad] = useState({ status: "loading", options: null, message: "" });
@@ -150,6 +178,8 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
   const [showErrors, setShowErrors] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [description, setDescription] = useState("");
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [parseState, setParseState] = useState({ status: "idle", missing: [], message: "" });
   const summaryRef = useRef(null);
   const loadController = useRef(null);
@@ -260,6 +290,8 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
         otherInterests: interests.length ? custom.join(", ") : current.otherInterests,
         style: options.styles.includes(proposed.style) ? proposed.style : current.style,
         startDate: proposed.start_date ?? current.startDate,
+        withChildren: proposed.with_children === true ? true : current.withChildren,
+        diet: proposed.diet === "vegetarian" ? "vegetarian" : current.diet,
       };
     });
     if (Array.isArray(proposed.avoid)) onAvoidChange?.(proposed.avoid);
@@ -279,38 +311,10 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
     (values.startDate < forecastWindow.start || values.startDate > forecastWindow.end)
   );
   const dateHint = "Forecast available for the next 16 days.";
+  const advancedAvailable = options.multi_agent_available === true;
 
   return (
     <form noValidate onSubmit={handleSubmit} className="mt-6" aria-describedby={errorList.length ? "trip-errors-title" : undefined}>
-      <section aria-labelledby="describe-trip-heading" className="mb-6 rounded-control border border-border-strong bg-surface-muted p-4">
-        <h3 id="describe-trip-heading" className="text-small font-semibold text-text">Describe your trip</h3>
-        <label htmlFor="trip-description" className="sr-only">Describe your trip</label>
-        <textarea
-          id="trip-description"
-          maxLength={500}
-          rows={3}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Tell us how long, your budget and what you enjoy"
-          aria-describedby="trip-description-hint"
-          className={`${inputBase} mt-2 min-h-24 resize-y border-border-strong py-3`}
-        />
-        <p id="trip-description-hint" className="mt-1 text-small text-text-muted">Up to 500 characters. This only fills the form for you to review.</p>
-        <button
-          type="button"
-          disabled={!description.trim() || parseState.status === "loading"}
-          onClick={fillFromDescription}
-          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-control border border-primary px-4 text-small font-semibold text-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {parseState.status === "loading" ? "Reading description…" : "Fill the form"}
-        </button>
-        {parseState.status === "error" && <p role="alert" className="mt-2 text-small text-danger">{parseState.message}</p>}
-        {parseState.status === "complete" && (
-          <p role="status" className="mt-2 text-small text-text-muted">
-            {parseState.message}{parseState.missing.length > 0 ? ` Could not find: ${parseState.missing.join(", ")}.` : ""}
-          </p>
-        )}
-      </section>
       {errorList.length > 0 && (
         <div
           ref={summaryRef}
@@ -346,187 +350,283 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
 
       <fieldset disabled={planning} className="min-w-0 space-y-6">
         <div>
-          <label htmlFor="trip-destination" className="text-small font-semibold text-text">
-            Destination
-          </label>
-          <DestinationCombobox
-            id="trip-destination"
-            names={destinationNames(options)}
-            value={values.destination}
-            onChange={(name) => update("destination", name)}
-            invalid={Boolean(visibleErrors.destination)}
-            describedBy={describedBy("trip-destination", { error: visibleErrors.destination })}
-            inputClassName={`${inputBase} ${visibleErrors.destination ? "border-danger hover:border-danger" : "border-border-strong"}`}
-          />
-          <FieldMessage id="trip-destination" error={visibleErrors.destination} />
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          <div>
-            <label htmlFor="trip-days" className="text-small font-semibold text-text">
-              Days
-            </label>
-            <input
-              id="trip-days"
-              type="number"
-              inputMode="numeric"
-              min={options.day_range.min}
-              max={options.day_range.max}
-              step="1"
-              value={values.days}
-              onChange={(event) => update("days", event.target.value)}
-              aria-invalid={Boolean(visibleErrors.days)}
-              aria-describedby={describedBy("trip-days", { hint: daysHint, error: visibleErrors.days })}
-              className={`${inputBase} mt-2 ${visibleErrors.days ? "border-danger hover:border-danger" : "border-border-strong"}`}
-            />
-            <FieldMessage id="trip-days" hint={daysHint} error={visibleErrors.days} />
-          </div>
-
-          <div>
-            <label htmlFor="trip-budget" className="text-small font-semibold text-text">
-              Budget (INR)
-            </label>
-            <input
-              id="trip-budget"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              value={values.budget}
-              onChange={(event) => update("budget", event.target.value)}
-              aria-invalid={Boolean(visibleErrors.budget)}
-              aria-describedby={describedBy("trip-budget", { hint: budgetHint, error: visibleErrors.budget })}
-              className={`${inputBase} mt-2 ${visibleErrors.budget ? "border-danger hover:border-danger" : "border-border-strong"}`}
-            />
-            <FieldMessage id="trip-budget" hint={budgetHint} error={visibleErrors.budget} />
-          </div>
-        </div>
-
-        <fieldset
-          className="min-w-0"
-          aria-describedby={describedBy("trip-interests", { error: visibleErrors.interests })}
-        >
-          <legend className="text-small font-semibold text-text">Interests</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {options.interest_suggestions.map((interest, index) => {
-              const selected = values.interests.includes(interest);
-              return (
-                <button
-                  key={interest}
-                  id={`trip-interest-${index}`}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => toggleInterest(interest)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-small transition-colors duration-(--duration-press) ease-standard disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-muted disabled:text-text-muted ${
-                    selected
-                      ? "border-primary bg-primary-soft font-semibold text-text hover:border-primary-hover"
-                      : "border-border-strong bg-surface text-text hover:bg-surface-muted"
-                  }`}
-                >
-                  {selected && <Check aria-hidden="true" className="size-4 text-primary" />}
-                  {capitalise(interest)}
-                </button>
-              );
-            })}
-          </div>
-          <label htmlFor="trip-interests-other" className="mt-4 block text-small font-semibold text-text">
-            Other interests
-          </label>
-          <input
-            id="trip-interests-other"
-            type="text"
-            value={values.otherInterests}
-            onChange={(event) => update("otherInterests", event.target.value)}
-            aria-invalid={Boolean(visibleErrors.interests)}
-            aria-describedby={describedBy("trip-interests-other", { hint: otherHint })}
-            className={`${inputBase} mt-2 ${visibleErrors.interests ? "border-danger hover:border-danger" : "border-border-strong"}`}
-          />
-          <FieldMessage id="trip-interests-other" hint={otherHint} />
-          <FieldMessage id="trip-interests" error={visibleErrors.interests} />
-        </fieldset>
-
-        <fieldset
-          className="min-w-0"
-          aria-describedby={describedBy("trip-style", { error: visibleErrors.style })}
-        >
-          <legend className="text-small font-semibold text-text">Pace</legend>
-          <div className="mt-2 grid grid-cols-2 gap-1 rounded-control border border-border-strong bg-surface p-1">
-            {options.styles.map((style, index) => (
-              <label
-                key={style}
-                className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-tag px-3 text-small font-semibold text-text transition-colors duration-(--duration-press) ease-standard hover:bg-surface-muted has-checked:bg-primary has-checked:text-on-primary has-checked:hover:bg-primary-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-not-allowed has-disabled:text-text-muted has-disabled:has-checked:bg-surface-muted"
+          <DisclosureButton open={descriptionOpen} controls="trip-description-panel" onClick={() => setDescriptionOpen((open) => !open)}>
+            Describe your trip
+          </DisclosureButton>
+          {descriptionOpen && (
+            <section id="trip-description-panel" aria-labelledby="describe-trip-heading" className="mt-2 rounded-control border border-border-strong bg-surface-muted p-4">
+              <h3 id="describe-trip-heading" className="sr-only">Describe your trip</h3>
+              <label htmlFor="trip-description" className="sr-only">Describe your trip</label>
+              <textarea
+                id="trip-description"
+                maxLength={500}
+                rows={3}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Tell us how long, your budget and what you enjoy"
+                aria-describedby="trip-description-hint"
+                className={`${inputBase} min-h-24 resize-y border-border-strong py-3`}
+              />
+              <p id="trip-description-hint" className="mt-1 text-small text-text-muted">Up to 500 characters. This only fills the form for you to review.</p>
+              <button
+                type="button"
+                disabled={!description.trim() || parseState.status === "loading"}
+                onClick={fillFromDescription}
+                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-control border border-primary px-4 text-small font-semibold text-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <input
-                  id={`trip-style-${index}`}
-                  type="radio"
-                  name="trip-style"
-                  value={style}
-                  checked={values.style === style}
-                  onChange={() => update("style", style)}
-                  className="sr-only"
-                />
-                {values.style === style && <Check aria-hidden="true" className="size-4" />}
-                {capitalise(style)}
-              </label>
-            ))}
-          </div>
-          <FieldMessage id="trip-style" error={visibleErrors.style} />
-        </fieldset>
+                {parseState.status === "loading" ? "Reading description…" : "Fill the form"}
+              </button>
+              {parseState.status === "error" && <p role="alert" className="mt-2 text-small text-danger">{parseState.message}</p>}
+              {parseState.status === "complete" && (
+                <p role="status" className="mt-2 text-small text-text-muted">
+                  {parseState.message}{parseState.missing.length > 0 ? ` Could not find: ${parseState.missing.join(", ")}.` : ""}
+                </p>
+              )}
+            </section>
+          )}
+        </div>
 
-        {options.multi_agent_available && (
-          <fieldset className="min-w-0">
-            <legend className="text-small font-semibold text-text">Planning mode</legend>
+        <section aria-labelledby="trip-where-heading" className="space-y-6">
+          <GroupHeading id="trip-where-heading" title="Where and when" helper="Choose your destination and an optional start date." />
+          <div>
+            <label htmlFor="trip-destination" className="text-small font-semibold text-text">
+              Destination
+            </label>
+            <DestinationCombobox
+              id="trip-destination"
+              names={destinationNames(options)}
+              value={values.destination}
+              onChange={(name) => update("destination", name)}
+              invalid={Boolean(visibleErrors.destination)}
+              describedBy={describedBy("trip-destination", { error: visibleErrors.destination })}
+              inputClassName={`${inputBase} ${visibleErrors.destination ? "border-danger hover:border-danger" : "border-border-strong"}`}
+            />
+            <FieldMessage id="trip-destination" error={visibleErrors.destination} />
+          </div>
+          <div>
+            <label htmlFor="trip-start-date" className="text-small font-semibold text-text">
+              Start date
+            </label>
+            <input
+              id="trip-start-date"
+              type="date"
+              min={forecastWindow?.start}
+              max={forecastWindow?.end}
+              value={values.startDate}
+              onChange={(event) => update("startDate", event.target.value)}
+              aria-invalid={Boolean(visibleErrors.startDate)}
+              aria-describedby={describedBy("trip-start-date", { hint: dateHint, error: visibleErrors.startDate })}
+              className={`${inputBase} mt-2 ${visibleErrors.startDate ? "border-danger hover:border-danger" : "border-border-strong"}`}
+            />
+            <FieldMessage id="trip-start-date" hint={dateHint} error={visibleErrors.startDate} />
+            {dateOutsideForecast && !visibleErrors.startDate && (
+              <p role="status" className="mt-1 text-small text-text-muted">
+                This date is outside the forecast window; the plan can still be created without a forecast.
+              </p>
+            )}
+          </div>
+        </section>
+
+        <section aria-labelledby="trip-details-heading" className="space-y-6">
+          <GroupHeading id="trip-details-heading" title="Your trip" helper="Set your budget, trip length and pace." />
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div>
+              <label htmlFor="trip-days" className="text-small font-semibold text-text">
+                Days
+              </label>
+              <input
+                id="trip-days"
+                type="number"
+                inputMode="numeric"
+                min={options.day_range.min}
+                max={options.day_range.max}
+                step="1"
+                value={values.days}
+                onChange={(event) => update("days", event.target.value)}
+                aria-invalid={Boolean(visibleErrors.days)}
+                aria-describedby={describedBy("trip-days", { hint: daysHint, error: visibleErrors.days })}
+                className={`${inputBase} mt-2 ${visibleErrors.days ? "border-danger hover:border-danger" : "border-border-strong"}`}
+              />
+              <FieldMessage id="trip-days" hint={daysHint} error={visibleErrors.days} />
+            </div>
+
+            <div>
+              <label htmlFor="trip-budget" className="text-small font-semibold text-text">
+                Budget (INR)
+              </label>
+              <input
+                id="trip-budget"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                value={values.budget}
+                onChange={(event) => update("budget", event.target.value)}
+                aria-invalid={Boolean(visibleErrors.budget)}
+                aria-describedby={describedBy("trip-budget", { hint: budgetHint, error: visibleErrors.budget })}
+                className={`${inputBase} mt-2 ${visibleErrors.budget ? "border-danger hover:border-danger" : "border-border-strong"}`}
+              />
+              <FieldMessage id="trip-budget" hint={budgetHint} error={visibleErrors.budget} />
+            </div>
+          </div>
+
+          <fieldset
+            className="min-w-0"
+            aria-describedby={describedBy("trip-style", { error: visibleErrors.style })}
+          >
+            <legend className="text-small font-semibold text-text">Pace</legend>
             <div className="mt-2 grid grid-cols-2 gap-1 rounded-control border border-border-strong bg-surface p-1">
-              {[
-                { value: "workflow", label: "Standard" },
-                { value: "multi_agent", label: "Team review (beta)" },
-              ].map((mode, index) => (
+              {options.styles.map((style, index) => (
                 <label
-                  key={mode.value}
+                  key={style}
                   className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-tag px-3 text-small font-semibold text-text transition-colors duration-(--duration-press) ease-standard hover:bg-surface-muted has-checked:bg-primary has-checked:text-on-primary has-checked:hover:bg-primary-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-not-allowed has-disabled:text-text-muted has-disabled:has-checked:bg-surface-muted"
                 >
                   <input
-                    id={`trip-mode-${index}`}
+                    id={`trip-style-${index}`}
                     type="radio"
-                    name="trip-mode"
-                    value={mode.value}
-                    checked={values.planningMode === mode.value}
-                    onChange={() => update("planningMode", mode.value)}
+                    name="trip-style"
+                    value={style}
+                    checked={values.style === style}
+                    onChange={() => update("style", style)}
                     className="sr-only"
                   />
-                  {values.planningMode === mode.value && <Check aria-hidden="true" className="size-4" />}
-                  {mode.label}
+                  {values.style === style && <Check aria-hidden="true" className="size-4" />}
+                  {capitalise(style)}
                 </label>
               ))}
             </div>
-            <p className="mt-2 text-small text-text-muted">
-              A budget reviewer and a route reviewer check your plan and an editor combines their suggestions. Takes longer.
-            </p>
+            <FieldMessage id="trip-style" error={visibleErrors.style} />
           </fieldset>
-        )}
+        </section>
 
-        <div>
-          <label htmlFor="trip-start-date" className="text-small font-semibold text-text">
-            Start date
-          </label>
-          <input
-            id="trip-start-date"
-            type="date"
-              min={forecastWindow?.start}
-              max={forecastWindow?.end}
-            value={values.startDate}
-            onChange={(event) => update("startDate", event.target.value)}
-            aria-invalid={Boolean(visibleErrors.startDate)}
-            aria-describedby={describedBy("trip-start-date", { hint: dateHint, error: visibleErrors.startDate })}
-            className={`${inputBase} mt-2 ${visibleErrors.startDate ? "border-danger hover:border-danger" : "border-border-strong"}`}
-          />
-          <FieldMessage id="trip-start-date" hint={dateHint} error={visibleErrors.startDate} />
-          {dateOutsideForecast && !visibleErrors.startDate && (
-            <p role="status" className="mt-1 text-small text-text-muted">
-              This date is outside the forecast window; the plan can still be created without a forecast.
-            </p>
-          )}
-        </div>
+        <section aria-labelledby="trip-preferences-heading" className="space-y-6">
+          <GroupHeading id="trip-preferences-heading" title="Preferences" helper="Pick interests and any food or family needs." />
+          <fieldset
+            className="min-w-0"
+            aria-describedby={describedBy("trip-interests", { error: visibleErrors.interests })}
+          >
+            <legend className="text-small font-semibold text-text">Interests</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {options.interest_suggestions.map((interest, index) => {
+                const selected = values.interests.includes(interest);
+                return (
+                  <button
+                    key={interest}
+                    id={`trip-interest-${index}`}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleInterest(interest)}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-small transition-colors duration-(--duration-press) ease-standard disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-muted disabled:text-text-muted ${
+                      selected
+                        ? "border-primary bg-primary-soft font-semibold text-text hover:border-primary-hover"
+                        : "border-border-strong bg-surface text-text hover:bg-surface-muted"
+                    }`}
+                  >
+                    {selected && <Check aria-hidden="true" className="size-4 text-primary" />}
+                    {capitalise(interest)}
+                  </button>
+                );
+              })}
+            </div>
+            <label htmlFor="trip-interests-other" className="mt-4 block text-small font-semibold text-text">
+              Other interests
+            </label>
+            <input
+              id="trip-interests-other"
+              type="text"
+              value={values.otherInterests}
+              onChange={(event) => update("otherInterests", event.target.value)}
+              aria-invalid={Boolean(visibleErrors.interests)}
+              aria-describedby={describedBy("trip-interests-other", { hint: otherHint })}
+              className={`${inputBase} mt-2 ${visibleErrors.interests ? "border-danger hover:border-danger" : "border-border-strong"}`}
+            />
+            <FieldMessage id="trip-interests-other" hint={otherHint} />
+            <FieldMessage id="trip-interests" error={visibleErrors.interests} />
+          </fieldset>
+
+          <fieldset className="min-w-0">
+            <legend className="text-small font-semibold text-text">Food preference</legend>
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-control border border-border-strong bg-surface p-1">
+              {["any", "vegetarian"].map((diet, index) => (
+                <label
+                  key={diet}
+                  className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-tag px-3 text-small font-semibold text-text transition-colors duration-(--duration-press) ease-standard hover:bg-surface-muted has-checked:bg-primary has-checked:text-on-primary has-checked:hover:bg-primary-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-not-allowed has-disabled:text-text-muted has-disabled:has-checked:bg-surface-muted"
+                >
+                  <input
+                    id={`trip-diet-${index}`}
+                    type="radio"
+                    name="trip-diet"
+                    value={diet}
+                    checked={values.diet === diet}
+                    onChange={() => update("diet", diet)}
+                    className="sr-only"
+                  />
+                  {values.diet === diet && <Check aria-hidden="true" className="size-4" />}
+                  {capitalise(diet)}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-small text-text-muted">Choose vegetarian for meat-free food suggestions.</p>
+          </fieldset>
+
+          <div className="flex items-center justify-between gap-4 rounded-control border border-border-strong bg-surface p-4">
+            <div className="min-w-0">
+              <p id="trip-children-label" className="text-small font-semibold text-text">Travelling with children</p>
+              <p className="mt-1 text-small text-text-muted">Keeps days shorter and avoids nightlife.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={values.withChildren}
+              aria-labelledby="trip-children-label"
+              onClick={() => update("withChildren", !values.withChildren)}
+              className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-pill border transition-colors duration-(--duration-press) ease-standard disabled:cursor-not-allowed ${values.withChildren ? "border-primary bg-primary" : "border-border-strong bg-surface-muted"}`}
+            >
+              <span aria-hidden="true" className={`inline-block size-6 rounded-pill bg-surface shadow-1 transition-transform duration-(--duration-press) ease-standard motion-reduce:transition-none ${values.withChildren ? "translate-x-7" : "translate-x-1"}`} />
+            </button>
+          </div>
+        </section>
+
+        {advancedAvailable && (
+          <div>
+            <DisclosureButton open={advancedOpen} controls="trip-advanced-panel" onClick={() => setAdvancedOpen((open) => !open)}>
+              Advanced
+            </DisclosureButton>
+            {advancedOpen && (
+              <div id="trip-advanced-panel" className="mt-2 rounded-control border border-border-strong bg-surface-muted p-4">
+                <fieldset className="min-w-0">
+                  <legend className="text-small font-semibold text-text">Planning mode</legend>
+                  <div className="mt-2 grid grid-cols-2 gap-1 rounded-control border border-border-strong bg-surface p-1">
+                    {[
+                      { value: "workflow", label: "Standard" },
+                      { value: "multi_agent", label: "Team review (beta)" },
+                    ].map((mode, index) => (
+                      <label
+                        key={mode.value}
+                        className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-tag px-3 text-small font-semibold text-text transition-colors duration-(--duration-press) ease-standard hover:bg-surface-muted has-checked:bg-primary has-checked:text-on-primary has-checked:hover:bg-primary-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-not-allowed has-disabled:text-text-muted has-disabled:has-checked:bg-surface-muted"
+                      >
+                        <input
+                          id={`trip-mode-${index}`}
+                          type="radio"
+                          name="trip-mode"
+                          value={mode.value}
+                          checked={values.planningMode === mode.value}
+                          onChange={() => update("planningMode", mode.value)}
+                          className="sr-only"
+                        />
+                        {values.planningMode === mode.value && <Check aria-hidden="true" className="size-4" />}
+                        {mode.label}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-small text-text-muted">
+                    A budget reviewer and a route reviewer check your plan and an editor combines their suggestions. Takes longer.
+                  </p>
+                </fieldset>
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="submit"
