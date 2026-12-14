@@ -18,10 +18,10 @@ export default function EntryScreen({ onContinueGuest, onSignIn, onCreateAccount
         id="entry-heading"
         className="mt-6 text-display-phone text-text sm:text-display"
       >
-        Trip plans, traced to their sources.
+        Trip plans with guide notes and clear costs.
       </h1>
       <p className="mt-4 text-large text-text-muted">
-        Itineraries built from travel guides, checked against your budget and travel times.
+        Itineraries built from travel guides, balanced against your budget and travel times.
       </p>
 
       <div className="mt-8 flex w-full max-w-sm flex-col gap-3 sm:mt-10">

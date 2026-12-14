@@ -16,10 +16,11 @@ beforeEach(() => {
   fetchOptions.mockResolvedValue({ ok: true, options });
 });
 
-async function fillAndSubmit() {
+async function fillAndSubmit({ startDate } = {}) {
   await screen.findByRole("button", { name: "Plan my trip" });
   fireEvent.change(screen.getByLabelText("Destination"), { target: { value: "Jaipur" } });
   fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "10000" } });
+  if (startDate) fireEvent.change(screen.getByLabelText("Start date"), { target: { value: startDate } });
   fireEvent.click(screen.getByRole("button", { name: "History" }));
   fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
 }
@@ -86,18 +87,16 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "Amber Fort" })).toBeTruthy();
     expect(screen.getByText("Costs are estimates.")).toBeTruthy();
     expect(screen.getByText("Fits your budget")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Jaipur" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: "Jaipur" }).length).toBeGreaterThan(0);
     expect(screen.getByText(/Rs 2,500/)).toBeTruthy();
     expect(screen.queryByText("Revisions: 0")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Plan details" }));
-    expect(screen.getByRole("heading", { name: "What we checked" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "How it was put together" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close plan details" }));
+    expect(screen.queryByRole("button", { name: "Plan details" })).toBeNull();
+    expect(screen.getByText("1 stop is not in our guides")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Map for day 1" })).toBeTruthy();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 
-  it("shows team review decisions inside plan details", async () => {
+  it("shows the team-review chip only after a completed team review", async () => {
     const multiAgent = {
       mode: "multi_agent",
       agent_status: "completed",
@@ -109,11 +108,9 @@ describe("App", () => {
     render(<App />);
     await fillAndSubmit();
     await screen.findByRole("heading", { name: "Amber Fort" });
-    fireEvent.click(screen.getByRole("button", { name: "Plan details" }));
-    expect(screen.getByText("Budget review: 2 suggestions")).toBeTruthy();
-    expect(screen.getByText("Route review: 1 suggestions")).toBeTruthy();
-    expect(screen.getByText("Editor: applied 1, skipped 1")).toBeTruthy();
-    expect(screen.getByText(/Skipped budget-2: keeps food coverage/)).toBeTruthy();
+    expect(screen.getByText("Reviewed for budget and routes")).toBeTruthy();
+    expect(screen.queryByText(/Budget review:/)).toBeNull();
+    expect(screen.queryByText(/Editor:/)).toBeNull();
   });
 
   it("shows the calm fallback line when team review cannot finish", async () => {
@@ -122,20 +119,20 @@ describe("App", () => {
     render(<App />);
     await fillAndSubmit();
     await screen.findByRole("heading", { name: "Amber Fort" });
-    fireEvent.click(screen.getByRole("button", { name: "Plan details" }));
     expect(screen.getByText("Team review could not finish, so we used standard planning.")).toBeTruthy();
+    expect(screen.queryByText("Reviewed for budget and routes")).toBeNull();
   });
 
   it("explains an unavailable forecast under the plan heading", async () => {
     streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({
       type: "result",
-      data: { ...result, weather_status: { available: false, reason: "No start date provided; weather not fetched." } },
+      data: { ...result, weather_status: { available: false, reason: "Outside the forecast window" } },
     }));
     render(<App />);
-    await fillAndSubmit();
-    const status = await screen.findByRole("status");
-    expect(status.textContent).toContain("Add a start date to include the forecast.");
-    expect(screen.getByRole("heading", { name: "Jaipur" }).compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await fillAndSubmit({ startDate: "2026-12-01" });
+    expect(await screen.findByText("A forecast is not available for those dates.")).toBeTruthy();
+    const summary = screen.getByRole("region", { name: "Plan summary" });
+    expect(summary.textContent).toContain("Heads-up");
   });
 
   it("shows the calm notice line when little guide material was found", async () => {
@@ -145,8 +142,7 @@ describe("App", () => {
     }));
     render(<App />);
     await fillAndSubmit();
-    const status = await screen.findByRole("status");
-    expect(status.textContent).toContain("Little guide material was found for this request, so suggestions are unverified");
+    expect(await screen.findByText("Little guide material was found for this request, so some places may not be in our guides.")).toBeTruthy();
   });
 
   it("shows an infeasible-budget notice calmly without a save action", async () => {
@@ -161,8 +157,7 @@ describe("App", () => {
     }));
     render(<App />);
     await fillAndSubmit();
-    const status = await screen.findByRole("status");
-    expect(status.textContent).toContain("estimated minimum of INR 1,300");
+    expect(await screen.findByText(/estimated minimum of INR 1,300/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
     expect(screen.getByText("No itinerary was drafted")).toBeTruthy();
   });

@@ -1,107 +1,163 @@
-import { CalendarDays, Users } from "lucide-react";
-import { formatDate, formatInr, plainLanguage } from "../format.js";
+import { CalendarDays, TriangleAlert, Users } from "lucide-react";
+import { formatDate, formatInr, plainLanguage, weatherUnavailableReason } from "../format.js";
 import SavePlanActions from "./SavePlanActions.jsx";
 import ShareMenu from "./ShareMenu.jsx";
 
-function budgetStatus(estimate, budget, complete) {
-  if (!complete || budget === null || budget === undefined || !(budget > 0)) return null;
-  const difference = estimate - budget;
-  if (difference <= 0) {
-    const margin = budget - estimate;
-    return { label: margin <= budget * 0.15 ? "Close to your budget" : "Fits your budget", fraction: Math.min(estimate / budget, 1), over: false };
-  }
-  return { label: `Over budget by INR ${Math.round(difference).toLocaleString("en-IN")}`, fraction: 1, over: true };
+function label(value) {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
+}
+
+function dateRange(request = {}) {
+  const dates = (request?.draft?.days || request?.days_preview || [])
+    .map((day) => day.date)
+    .filter(Boolean)
+    .sort();
+  if (dates.length) return `${formatDate(dates[0])} – ${formatDate(dates[dates.length - 1])}`;
+  if (request.start_date && request.end_date) return `${formatDate(request.start_date)} – ${formatDate(request.end_date)}`;
+  return "Dates not set";
+}
+
+function interestChip(value) {
+  return String(value || "").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function preferenceChips(request = {}) {
   const chips = [];
-  if (request.diet === "vegetarian") chips.push("Vegetarian food");
-  if (request.with_children) chips.push("Good with children");
-  if (request.avoid?.length) chips.push(`Avoiding ${request.avoid.join(", ")}`);
-  if (request.style) chips.push(request.style === "packed" ? "See more each day" : "A relaxed pace");
+  const interest = interestChip(request.interests?.[0]);
+  if (interest) chips.push(interest);
+  if (request.diet === "vegetarian") chips.push("Vegetarian");
+  if (request.with_children) chips.push("Family-friendly");
+  if (request.style) chips.push(label(request.style));
+  if (request.avoid?.length) chips.push(`Avoiding ${request.avoid.length} place${request.avoid.length === 1 ? "" : "s"}`);
   return chips;
 }
 
-function weatherLine(result) {
-  const days = result?.draft?.days || [];
-  const forecast = days.find((day) => day.weather)?.weather;
-  if (forecast) {
-    const condition = forecast.rainy ? "Rain likely" : forecast.precip_mm > 0 ? "Some rain" : "Dry";
-    return `${condition} · ${forecast.temp_min_c}–${forecast.temp_max_c} °C · ${forecast.precip_mm} mm`;
-  }
-  if (result?.weather_status?.available === false && result.weather_status.reason) {
-    return plainLanguage(result.weather_status.reason);
-  }
-  return result?.weather_status?.available ? "Weather forecast included." : "";
+function budgetStatus(breakdown = {}) {
+  const { estimate_inr: estimate, budget_inr: budget, complete = false } = breakdown;
+  if (!complete || estimate == null || budget == null || budget <= 0) return null;
+  const difference = estimate - budget;
+  if (difference <= 0) return { label: "Fits your budget", tone: "good" };
+  if (difference <= budget * 0.15) return { label: "Close to your budget", tone: "warn" };
+  return { label: `Over budget by ${formatInr(difference)}`, tone: "bad" };
 }
 
-export default function PlanSummary({ request = {}, result = null, formChanged = false, onPlanDetails }) {
+function weatherLine(result, request = {}) {
+  const forecast = result?.draft?.days?.find((day) => day.weather)?.weather;
+  if (forecast) {
+    return [
+      forecast.temp_max_c != null ? `${forecast.temp_max_c}° / ${forecast.temp_min_c ?? "—"}°` : null,
+      forecast.precip_mm != null ? `${forecast.precip_mm} mm rain` : null,
+    ].filter(Boolean).join(" · ");
+  }
+  return "";
+}
+
+function unsupportedStopCount(result) {
+  return (result?.draft?.days || []).reduce((total, day) => total + (day.stops || []).filter((stop) => stop.unverified === true || !(stop.sources || []).length).length, 0);
+}
+
+function plainNotice(value) {
+  const notice = String(value || "");
+  if (/little guide material/i.test(notice)) return "Little guide material was found for this request, so some places may not be in our guides.";
+  return plainLanguage(notice);
+}
+
+function headsUpItems(request = {}, result = null) {
+  const items = [];
   const breakdown = result?.cost_breakdown || {};
-  const complete = breakdown.complete === true;
-  const estimate = complete ? breakdown.estimate_inr : breakdown.stops_inr;
+  const { estimate_inr: estimate, budget_inr: budget, complete = false } = breakdown;
+  if (complete && Number.isFinite(estimate) && Number.isFinite(budget) && budget > 0 && estimate > budget) {
+    items.push(`Over budget by ${formatInr(estimate - budget)}`);
+  }
+  const unsupported = unsupportedStopCount(result);
+  if (unsupported > 0) items.push(`${unsupported} ${unsupported === 1 ? "stop is" : "stops are"} not in our guides`);
+  if (request.start_date && result?.weather_status?.available === false) {
+    items.push(weatherUnavailableReason(result.weather_status));
+  }
+  const assumptions = (result?.draft?.assumptions || []).filter((note) => /vegetarian|preference|children|diet/i.test(String(note)));
+  const failedPreference = (result?.checks || []).find((check) => check.name === "preferences" && check.passed === false);
+  if (failedPreference) items.push(plainLanguage(failedPreference.reason));
+  assumptions.forEach((note) => items.push(plainLanguage(note)));
+  (result?.unresolved || []).forEach((issue) => items.push(plainLanguage(issue)));
+  if (result?.notice) items.push(plainNotice(result.notice));
+  if (result?.multi_agent?.agent_status === "fallback") {
+    items.push("Team review could not finish, so we used standard planning.");
+  }
+  return [...new Set(items.filter(Boolean))];
+}
+
+function teamReviewed(result) {
+  return result?.multi_agent?.mode === "multi_agent" && result.multi_agent.agent_status !== "fallback";
+}
+
+export default function PlanSummary({ request = {}, result = null, formChanged = false, readOnly = false }) {
+  const breakdown = result?.cost_breakdown || {};
+  const estimate = breakdown.estimate_inr;
   const budget = breakdown.budget_inr;
-  const status = budgetStatus(estimate, budget, complete);
   const days = result?.draft?.days || [];
-  const firstDate = days.find((day) => day.date)?.date;
-  const lastDate = [...days].reverse().find((day) => day.date)?.date;
   const chips = preferenceChips(request);
-  const weather = weatherLine(result);
-  const rows = [
-    ["Stops", breakdown.stops_inr],
-    ["Travel and meals", breakdown.transport_meals_inr],
-    ["Stay", breakdown.stay_inr],
-  ];
+  const status = budgetStatus(breakdown);
+  const weather = weatherLine(result, request);
+  const headsUp = headsUpItems(request, result);
 
   return (
-    <section aria-label="Plan summary" className="animate-enter rounded-card bg-surface p-4 shadow-1 motion-reduce:animate-fade sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="flex items-center gap-2 text-small font-semibold text-text-muted"><CalendarDays aria-hidden="true" className="size-4" />{days.length || request.days || 0} {days.length === 1 ? "day" : "days"}{firstDate && lastDate ? ` · ${formatDate(firstDate)}${firstDate !== lastDate ? ` – ${formatDate(lastDate)}` : ""}` : ""}</p>
-          {chips.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {chips.map((chip) => <span key={chip} className="rounded-pill bg-primary-soft px-3 py-1 text-caption text-primary">{chip}</span>)}
+    <section aria-label="Plan summary" className="animate-enter overflow-hidden rounded-card bg-surface shadow-1">
+      <div className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="break-words text-display-phone text-text sm:text-h1">{result?.draft?.city || request.destination || "Your trip"}</h2>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-text-muted">
+              <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true" />{days.length || request.days || "—"} days</span>
+              <span>{dateRange(result?.draft ? { ...request, draft: result.draft } : request)}</span>
+              {request.with_children && <span className="inline-flex items-center gap-1.5"><Users size={15} aria-hidden="true" />Family-friendly</span>}
             </div>
-          )}
+            {(chips.length > 0 || teamReviewed(result)) && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {chips.map((chip) => <span key={chip} className="rounded-pill bg-bg px-3 py-1 text-caption text-text-muted">{chip}</span>)}
+                {teamReviewed(result) && <span className="rounded-pill bg-primary-soft px-3 py-1 text-caption font-semibold text-primary">Reviewed for budget and routes</span>}
+              </div>
+            )}
+          </div>
         </div>
-        {weather && <p className="max-w-xs text-right text-small text-text-muted">{weather}</p>}
-      </div>
 
-      <div className="mt-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-h3 tabular-nums">{formatInr(estimate)} <span className="text-small font-normal text-text-muted">{complete ? "whole trip, per person" : "stops only"}</span></p>
-          {budget !== null && budget !== undefined && <p className="text-small text-text-muted">{formatInr(budget)} budget</p>}
-        </div>
-        {status ? (
-          <>
-            <div aria-hidden="true" className="mt-3 h-3 overflow-hidden rounded-pill bg-surface-muted">
-              <div className={`h-full rounded-pill ${status.over ? "bg-danger" : status.label === "Close to your budget" ? "bg-warning" : "bg-success"}`} style={{ width: `${Math.max(status.fraction * 100, 4)}%` }} />
-            </div>
-            <p className={`mt-3 text-small font-semibold ${status.over ? "text-danger" : status.label === "Close to your budget" ? "text-warning" : "text-success"}`}>{status.label}</p>
-          </>
-        ) : (
-          <p className="mt-3 text-small text-text-muted">The full trip estimate is unavailable, so this covers stops only.</p>
+        {weather && <p className="mt-4 text-small text-text-muted">{weather}</p>}
+        {headsUp.length > 0 && (
+          <div className="mt-5 rounded-control border border-warning bg-warning-soft p-4" role="note">
+            <p className="text-small font-semibold text-warning">Heads-up</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-small text-warning">
+              {headsUp.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </div>
         )}
-        <dl className="mt-5 grid gap-x-8 gap-y-3 border-t border-border pt-4 text-small sm:grid-cols-2">
-          {rows.map(([name, amount]) => (
-            <div key={name} className="flex items-baseline justify-between gap-3">
-              <dt className="text-text-muted">{name}</dt>
-              <dd className="tabular-nums text-text">{amount === null || amount === undefined ? "Unavailable" : formatInr(amount)}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+          <div>
+            <p className="text-caption text-text-muted">Estimated trip cost</p>
+            <p className="mt-1 text-h2 text-text">{estimate != null ? formatInr(estimate) : "Estimate unavailable"}</p>
+          </div>
+          <div>
+            <p className="text-caption text-text-muted">Budget</p>
+            <p className="mt-1 text-h2 text-text">{budget != null ? formatInr(budget) : "Not set"}</p>
+            {status && <p className={`mt-1 text-small font-semibold ${status.tone === "good" ? "text-success" : status.tone === "warn" ? "text-warning" : "text-danger"}`}>{status.label}</p>}
+            {breakdown.complete === false && <p className="mt-1 text-caption text-text-muted">Some costs are missing.</p>}
+          </div>
+        </div>
+        {breakdown.complete && (
+          <dl className="mt-4 grid grid-cols-3 gap-3 text-small">
+            <div><dt className="text-text-muted">Stops</dt><dd className="mt-1 font-semibold text-text">{formatInr(breakdown.stops_inr || 0)}</dd></div>
+            <div><dt className="text-text-muted">Travel & meals</dt><dd className="mt-1 font-semibold text-text">{formatInr(breakdown.transport_meals_inr || 0)}</dd></div>
+            <div><dt className="text-text-muted">Stay</dt><dd className="mt-1 font-semibold text-text">{formatInr(breakdown.stay_inr || 0)}</dd></div>
+          </dl>
+        )}
+        {!readOnly && result?.draft && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+            <SavePlanActions request={request} result={result} formChanged={formChanged} />
+            {result.draft.days?.length > 0 && <ShareMenu plan={result} />}
+          </div>
+        )}
       </div>
-
-      <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-        <SavePlanActions request={request} result={result} formChanged={formChanged} bare />
-        {result?.draft?.days?.length > 0 && <ShareMenu request={request} result={result} />}
-        <button type="button" onClick={onPlanDetails} className="inline-flex min-h-11 items-center rounded-control px-3 text-small font-semibold text-primary underline underline-offset-2 hover:bg-primary-soft">
-          Plan details
-        </button>
-      </div>
-      {request.with_children && <p className="mt-4 flex items-center gap-2 text-small text-text-muted"><Users aria-hidden="true" className="size-4" />Family-friendly preferences applied.</p>}
-      <div className="print-only mt-6 border-t border-border pt-4 text-small text-text-muted">
-        <p>Data credits: Wikivoyage (CC BY-SA), OpenStreetMap contributors, Open-Meteo.</p>
-        <p>Printed {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
+      <div className="print-only border-t border-border px-5 py-4 text-caption text-text-muted sm:px-6">
+        <p>Travel text from Wikivoyage (CC BY-SA). Map © OpenStreetMap contributors. Weather by Open-Meteo. Costs are estimates.</p>
+        <p className="mt-1">Printed {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
       </div>
     </section>
   );

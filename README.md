@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Rohitcr337/trip-planner-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Rohitcr337/trip-planner-agent/actions/workflows/ci.yml)
 
-Cairn builds source-traced trip itineraries for Jaipur, Chennai and Goa. It combines local guide retrieval, weather and cost estimates, a checked itinerary draft, and a frontend that streams progress and displays sources.
+Cairn builds guide-backed trip itineraries for Jaipur, Chennai and Goa. It combines local guide retrieval, weather and cost estimates, a checked itinerary draft, and a frontend that streams progress and displays sources.
 
 ## How it works
 
@@ -40,7 +40,7 @@ flowchart LR
 - Email and password accounts with hashed passwords and bearer-token sessions.
 - Saved trips with a draft-to-approved flow: save a plan, approve it, list, reopen and delete trips private to their owner. In demo mode, signed-in visitors can save sample plans, which are labelled as samples.
 - Live planning requires login and has a per-user daily allowance; demo mode stays open.
-- React UI with progress streaming, cost summary, map, citations, checks and stop swapping.
+- React UI with progress streaming, plan summary, map, citations, heads-up notes and stop swapping.
 - Plans can be copied as text, printed or saved as PDF, and exported to a calendar when a start date exists; the form can remember preferences on the device.
 
 The planning result identifies the provider used for its final draft, and the whole-trip evaluation reports the share of stop names that could not be supported by retrieved passages. Offline figures verify the sample planning path and reporting; they do not measure live model quality.

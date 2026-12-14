@@ -21,8 +21,19 @@ const PLAIN_WORDS = [
   [/revisions/gi, "edits"],
   [/revision/gi, "edit"],
   [/checks/gi, "reviews"],
+  [/traced?/gi, "build notes"],
+  [/agents?/gi, "helpers"],
+  [/tokens?/gi, "sign-in details"],
 ];
 
 export function plainLanguage(value) {
   return PLAIN_WORDS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), String(value ?? ""));
+}
+
+export function weatherUnavailableReason(status) {
+  const reason = String(status?.reason || "").trim();
+  if (!reason) return "Forecast unavailable.";
+  if (/no start date/i.test(reason)) return "Add a start date to include the forecast.";
+  if (/outside (?:the )?forecast window|forecast is unavailable for/i.test(reason)) return "A forecast is not available for those dates.";
+  return `Forecast unavailable: ${reason}`;
 }

@@ -20,12 +20,18 @@ describe("branding", () => {
     expect(mark.querySelectorAll("rect")).toHaveLength(3);
   });
 
-  it("shows the tagline, supporting line and footer on the planner page", () => {
+  it("shows the tagline, supporting line and footer credits on the planner page", () => {
     fetchOptions.mockReturnValue(new Promise(() => {}));
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1, name: "Trip plans, traced to their sources." })).toBeTruthy();
-    expect(screen.getByText("Itineraries built from travel guides, checked against your budget and travel times.")).toBeTruthy();
-    expect(screen.getByText("Costs are estimates. Check details before you book. Weather data: Open-Meteo.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Trip plans with guide notes and clear costs." })).toBeTruthy();
+    expect(screen.getByText("Itineraries built from travel guides, balanced against your budget and travel times.")).toBeTruthy();
+    const footer = document.querySelector("footer");
+    expect(footer.textContent).toContain("Travel text from Wikivoyage (CC BY-SA).");
+    expect(footer.textContent).toContain("Map © OpenStreetMap contributors.");
+    expect(footer.textContent).toContain("Weather by Open-Meteo. Costs are estimates.");
+    expect(screen.getByRole("link", { name: "Wikivoyage" }).getAttribute("href")).toBe("https://en.wikivoyage.org/");
+    expect(screen.getByRole("link", { name: "OpenStreetMap contributors" }).getAttribute("href")).toBe("https://www.openstreetmap.org/copyright");
+    expect(screen.getByRole("link", { name: "Open-Meteo" }).getAttribute("href")).toBe("https://open-meteo.com/");
   });
 
   it("renders a not-found page for unknown paths", () => {

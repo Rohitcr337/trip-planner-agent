@@ -11,8 +11,6 @@ import ProgressSteps from "./components/ProgressSteps.jsx";
 import ItineraryTimeline from "./components/ItineraryTimeline.jsx";
 import MapView from "./components/MapView.jsx";
 import PlanSummary from "./components/PlanSummary.jsx";
-import PlanDetailsDialog from "./components/PlanDetailsDialog.jsx";
-import AboutPage from "./components/AboutPage.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
 import EntryScreen from "./components/EntryScreen.jsx";
 import AskGuidePanel from "./components/AskGuidePanel.jsx";
@@ -55,14 +53,6 @@ function dismissPreviewNotice() {
   }
 }
 
-function weatherUnavailableReason(status) {
-  const reason = String(status?.reason || "").trim();
-  if (!reason) return "Forecast unavailable.";
-  if (/no start date/i.test(reason)) return "Add a start date to include the forecast.";
-  if (/outside (?:the )?forecast window|forecast is unavailable for/i.test(reason)) return "A forecast is not available for those dates.";
-  return `Forecast unavailable: ${reason}`;
-}
-
 export const ERROR_MESSAGES = {
   destination_unavailable: "That destination isn't available yet.",
   model_unavailable: "The planning model is temporarily unavailable. Please retry.",
@@ -84,7 +74,6 @@ function Planner() {
   const [avoid, setAvoid] = useState([]);
   const [swapCount, setSwapCount] = useState(0);
   const [askGuideEnabled, setAskGuideEnabled] = useState(true);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const controllerRef = useRef(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -147,10 +136,10 @@ function Planner() {
     <>
       <section className="max-w-prose py-8 lg:py-12">
         <h1 className="text-display-phone text-text sm:text-display">
-          Trip plans, traced to their sources.
+          Trip plans with guide notes and clear costs.
         </h1>
         <p className="mt-3 text-large text-text-muted">
-          Itineraries built from travel guides, checked against your budget and travel times.
+          Itineraries built from travel guides, balanced against your budget and travel times.
         </p>
       </section>
 
@@ -172,12 +161,6 @@ function Planner() {
             </h2>
             {plan.result?.demo === true && <PreviewChip />}
           </div>
-          {plan.result?.notice && (
-            <p role="status" className="mt-2 text-small text-text-muted">{plan.result.notice}</p>
-          )}
-          {plan.result?.weather_status?.available === false && (
-            <p role="status" className="mt-2 text-small text-text-muted">{weatherUnavailableReason(plan.result.weather_status)}</p>
-          )}
           <div className="mt-6 space-y-8 lg:space-y-12">
             {avoid.length > 0 && (
               <section aria-label="Places to avoid" className="no-print space-y-3">
@@ -218,14 +201,14 @@ function Planner() {
             )}
             <div aria-busy={plan.status === "planning"} className={plan.status === "planning" && plan.result ? "opacity-60 transition-opacity" : ""}>
               {plan.result ? (
-                <PlanSummary request={plan.request || {}} result={plan.result} formChanged={hasFormChanges} onPlanDetails={() => setDetailsOpen(true)} />
+                <PlanSummary request={plan.request || {}} result={plan.result} formChanged={hasFormChanges} />
               ) : plan.status === "planning" ? (
                 <ItineraryTimeline draft={null} status={plan.status} unresolved={[]} />
               ) : null}
               {plan.result && (
                 <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
                   <div className="min-w-0 space-y-8">
-                    <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} unresolved={plan.result.unresolved ?? []} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
+                    <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
                     {askGuideEnabled && <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />}
                   </div>
                   <div className="lg:sticky lg:top-6 lg:self-start">
@@ -235,17 +218,6 @@ function Planner() {
               )}
             </div>
           </div>
-          {plan.result && (
-            <PlanDetailsDialog
-              open={detailsOpen}
-              onClose={() => setDetailsOpen(false)}
-              checks={plan.result.checks || []}
-              trace={plan.result.trace || []}
-              critic={plan.result.critic || null}
-              provider={plan.result.provider || ""}
-              multiAgent={plan.result.multi_agent || null}
-            />
-          )}
         </section>
       </div>
     </>
@@ -311,7 +283,6 @@ function AppShell() {
   };
   const tripMatch = route.match(/^#?\/trips(?:\/([^/]+))?\/?$/);
   const homeRoute = HOME_PATHS.has(route);
-  const aboutRoute = route === "#/about" || route === "/about";
   const showEntry = homeRoute && authReady && !user && !entrySeen;
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
@@ -324,7 +295,7 @@ function AppShell() {
             onSignIn={() => openSignIn()}
             onCreateAccount={() => openSignIn(null, "", "create")}
           />
-        ) : aboutRoute ? <AboutPage /> : tripMatch ? <SavedTrips tripId={tripMatch[1] || null} navigate={navigate} /> : homeRoute ? <Planner /> : <NotFound />}
+        ) : tripMatch ? <SavedTrips tripId={tripMatch[1] || null} navigate={navigate} /> : homeRoute ? <Planner /> : <NotFound />}
       </main>
       <Footer />
     </div>

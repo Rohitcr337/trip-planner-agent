@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { deleteTrip, fetchOptions, fetchTrip, listTrips } from "../api.js";
 import { formatInr } from "../format.js";
 import { useAuth } from "./AuthProvider.jsx";
-import CostSummary from "./CostSummary.jsx";
 import MapView from "./MapView.jsx";
-import ChecksPanel from "./ChecksPanel.jsx";
-import PlanTracePanel from "./PlanTracePanel.jsx";
+import PlanSummary from "./PlanSummary.jsx";
 import ItineraryTimeline from "./ItineraryTimeline.jsx";
 import SamplePlanBadge from "./SamplePlanBadge.jsx";
 
@@ -72,6 +70,15 @@ export default function SavedTrips({ tripId, navigate }) {
   const [deleting, setDeleting] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const detailResult = trip ? {
+    draft: trip.draft,
+    cost_breakdown: trip.cost_breakdown,
+    checks: trip.checks,
+    unresolved: trip.unresolved,
+    notice: trip.notice,
+    weather_status: trip.weather_status,
+    multi_agent: trip.multi_agent,
+  } : null;
 
   async function load() {
     setLoading(true); setError("");
@@ -117,16 +124,20 @@ export default function SavedTrips({ tripId, navigate }) {
       {!user && <div className="mt-6 rounded-card bg-surface p-6 shadow-1"><p className="text-small">Sign in to view your saved trips.</p><button type="button" onClick={() => openSignIn()} className="mt-4 min-h-11 rounded-control bg-primary px-4 text-small font-semibold text-on-primary">Sign in</button></div>}
       {user && loading && <p role="status" aria-busy="true" className="mt-6 text-small text-text-muted">Loading saved trips…</p>}
       {user && !loading && error && <div className="mt-6 rounded-card bg-surface p-6"><p role="alert" className="text-small text-danger">{error}</p><button type="button" onClick={load} className="mt-4 min-h-11 rounded-control bg-primary px-4 text-small font-semibold text-on-primary">Retry</button></div>}
-      {user && !loading && !error && !tripId && (trips.length ? <div className="mt-6 space-y-4">{trips.map((item) => <TripCard key={item.id} trip={item} onOpen={(id) => navigate(`#/trips/${id}`)} onDelete={(value) => { setDeleteError(""); setDeleting(value); }} />)}</div> : <p className="mt-6 rounded-card bg-surface p-6 text-small text-text-muted">No saved trips yet</p>)}
+      {user && !loading && !error && !tripId && (trips.length ? <div className="mt-6 space-y-4">{trips.map((item) => <TripCard key={item.id} trip={item} onOpen={(id) => navigate(`#/trips/${id}`)} onDelete={(value) => { setDeleteError(""); setDeleting(value); }} />)}</div> : <div className="mt-6 rounded-card bg-surface p-6 shadow-1"><p className="text-body font-semibold text-text">No saved trips yet</p><p className="mt-2 text-small text-text-muted">Plans you approve will appear here.</p></div>)}
       {user && !loading && !error && tripId && trip && (
         <div className="mt-6 space-y-6">
           {trip.demo === true && <SamplePlanBadge />}
-          <p className="text-small text-text-muted">Approved {approvedDate(trip.approved_at)} · {trip.request?.days ?? trip.draft?.days?.length ?? 0} days</p>
-          <CostSummary breakdown={trip.cost_breakdown} />
-          {center ? <MapView draft={trip.draft} cityCenter={center} /> : <p role="status" className="rounded-card bg-surface p-4 text-small text-text-muted">Map location is unavailable for this destination.</p>}
-          <ChecksPanel checks={trip.checks || []} revisions={0} />
-          <PlanTracePanel trace={trip.trace || []} />
-          <ItineraryTimeline draft={trip.draft} costsAreEstimates={true} unresolved={[]} status="complete" />
+          <p className="text-small text-text-muted">Approved {approvedDate(trip.approved_at)}</p>
+          <PlanSummary request={trip.request || {}} result={detailResult} readOnly />
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+            <div className="min-w-0">
+              <ItineraryTimeline draft={trip.draft} costsAreEstimates={true} status="complete" />
+            </div>
+            <div className="lg:sticky lg:top-6 lg:self-start">
+              {center ? <MapView draft={trip.draft} cityCenter={center} /> : <p role="status" className="rounded-card bg-surface p-4 text-small text-text-muted">Map location is unavailable for this destination.</p>}
+            </div>
+          </div>
           <button type="button" onClick={() => { setDeleteError(""); setDeleting(trip); }} className="min-h-11 rounded-control border border-danger px-4 text-small font-semibold text-danger">Delete trip</button>
         </div>
       )}

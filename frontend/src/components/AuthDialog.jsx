@@ -4,7 +4,7 @@ import { loginAccount, registerAccount } from "../api.js";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const inputClass =
-  "block min-h-11 w-full rounded-control border border-border bg-surface px-3 text-body text-text transition-colors duration-(--duration-press) ease-standard hover:border-text focus:border-primary";
+  "block min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3 text-body text-text transition-colors duration-(--duration-press) ease-standard hover:border-text focus:border-primary";
 
 function focusableItems(node) {
   if (!node) return [];
@@ -135,7 +135,7 @@ export default function AuthDialog({ open, notice = "", demoMode = false, initia
           </div>
           <div>
             <label htmlFor="account-password" className="text-small font-semibold text-text">Password</label>
-            <div className="mt-1 flex gap-2">
+            <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-start">
               <input
                 id="account-password"
                 name="password"
@@ -144,13 +144,13 @@ export default function AuthDialog({ open, notice = "", demoMode = false, initia
                 value={password}
                 aria-describedby={describedBy}
                 onChange={(event) => setPassword(event.target.value)}
-                className={inputClass}
+                className={`${inputClass} sm:flex-1`}
               />
               <button
                 type="button"
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((current) => !current)}
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-small font-semibold text-text hover:bg-surface-muted"
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-small font-semibold text-text hover:bg-surface-muted sm:w-auto"
               >
                 {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
                 {showPassword ? "Hide password" : "Show password"}

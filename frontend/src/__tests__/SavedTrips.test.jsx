@@ -11,7 +11,7 @@ vi.mock("../api.js", () => ({
 vi.mock("../components/MapView.jsx", () => ({ default: () => <section aria-label="Saved map">Saved map</section> }));
 
 const draft = { city: "Jaipur", days: [{ day: 1, date: "2026-11-20", weather: { date: "2026-11-20", temp_max_c: 28, temp_min_c: 20, precip_mm: 14, rainy: true }, weather_note: "Rain likely (14 mm); indoor options preferred", stops: [{ name: "Amber Fort", area: "Amer", time_slot: "morning", duration_minutes: 60, est_cost_inr: 500, notes: "Visit the fort.", passage_ids: [], sources: [], unverified: true }] }], total_est_cost_inr: 500, assumptions: [] };
-const trip = { id: 21, title: "Jaipur · 2 days", request: { destination: "Jaipur", days: 2, budget: 10000 }, draft, checks: [{ name: "budget", passed: true, reason: "Within budget." }], cost_breakdown: { complete: true, stops_inr: 500, transport_meals_inr: 1000, stay_inr: 500, estimate_inr: 2000, budget_inr: 10000 }, created_at: "2026-11-20T12:00:00Z", approved_at: "2026-11-20T12:00:00Z", status: "approved" };
+const trip = { id: 21, title: "Jaipur · 2 days", request: { destination: "Jaipur", days: 2, budget: 10000 }, draft, checks: [{ name: "budget", passed: true, reason: "Within budget." }], trace: [{ name: "intake", kind: "step", outcome: "ok", seconds: 0.1, calls: 0 }], unresolved: [], cost_breakdown: { complete: true, stops_inr: 500, transport_meals_inr: 1000, stay_inr: 500, estimate_inr: 2000, budget_inr: 10000 }, created_at: "2026-11-20T12:00:00Z", approved_at: "2026-11-20T12:00:00Z", status: "approved" };
 const options = { destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }] };
 
 function signedIn() {
@@ -86,8 +86,10 @@ describe("saved trips", () => {
     expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Day 1" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Saved map" })).toBeTruthy();
-    expect(screen.getByText("Trip cost estimate")).toBeTruthy();
-    expect(screen.getByText("Plan checks")).toBeTruthy();
+    expect(screen.getByText("Estimated trip cost")).toBeTruthy();
+    expect(screen.queryByText("Plan checks")).toBeNull();
+    expect(screen.queryByText(/How it was put together/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Plan details" })).toBeNull();
     expect(screen.getByRole("group", { name: "Weather for day 1" })).toBeTruthy();
     expect(screen.getByText("Rain likely (14 mm); indoor options preferred")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Swap/ })).toBeNull();
@@ -141,6 +143,12 @@ describe("saved trips", () => {
 
   it("keeps unknown hash routes on the not-found page", async () => {
     window.location.hash = "#/missing";
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+  });
+
+  it("sends the removed about route to the not-found page", async () => {
+    window.location.hash = "#/about";
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
   });

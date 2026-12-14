@@ -44,8 +44,8 @@ describe("entry screen", () => {
   it("shows the first-visit actions and focuses the main action", async () => {
     render(<App />);
     const guest = await screen.findByRole("button", { name: "Continue as guest" });
-    const entry = screen.getByRole("region", { name: "Trip plans, traced to their sources." });
-    expect(within(entry).getByRole("heading", { name: "Trip plans, traced to their sources." })).toBeTruthy();
+    const entry = screen.getByRole("region", { name: "Trip plans with guide notes and clear costs." });
+    expect(within(entry).getByRole("heading", { name: "Trip plans with guide notes and clear costs." })).toBeTruthy();
     expect(within(entry).getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(within(entry).getByRole("button", { name: "Create account" })).toBeTruthy();
     expect(document.activeElement).toBe(guest);

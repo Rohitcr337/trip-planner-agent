@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const html = readFileSync(fileURLToPath(new URL("../../index.html", import.meta.url)), "utf8");
-const TITLE = "Cairn: trip plans traced to their sources";
-const DESCRIPTION = "Itineraries built from travel guides, checked against your budget and travel times.";
+const TITLE = "Cairn: trip plans with guide notes and clear costs";
+const DESCRIPTION = "Itineraries built from travel guides, balanced against your budget and travel times.";
 
 describe("document metadata", () => {
   it("has the product title", () => {

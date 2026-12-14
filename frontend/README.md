@@ -1,6 +1,6 @@
 # Cairn frontend
 
-Trip plans, traced to their sources. React renders the trip form, streamed planning progress, costs, map, citations and check results.
+Trip plans with guide notes and clear costs. React renders the trip form, streamed planning progress, plan summary, map, citations and heads-up notes.
 
 ## Install
 
@@ -64,11 +64,11 @@ From the repository root:
 
 ## Reading a plan
 
-The cost summary uses `cost_breakdown` for the whole-trip estimate, budget and categories. Incomplete costs are labelled stops-only and do not imply that the whole trip fits the budget. Costs are estimates, not live prices.
+The plan summary uses `cost_breakdown` for the whole-trip estimate, budget and categories. Incomplete costs are labelled as missing and do not imply that the whole trip fits the budget. Costs are estimates, not live prices. A calm **Heads-up** block appears only when something needs attention, such as an over-budget estimate, stops not backed by the guides, a forecast problem, an unmet preference, unresolved issues or a server notice.
 
 Numbered pins match stop numbers within each day. Dashed lines connect adjacent located stops in order; they are not road routes. The text place list remains available when coordinates or tiles are missing.
 
-Each stop shows its short excerpt and source links, or an unverified badge. The collapsible checks panel retains the backend's reasons and revision count. A reason beginning with `skipped:` is shown as SKIPPED rather than PASS.
+Each stop shows its short guide quote and source links, or a not-in-our-guides note when the guides do not support it.
 
 The destination search uses `/options`; unsupported searches offer only available destinations. Stop swapping and budget re-planning are not implemented yet.
 
@@ -82,4 +82,4 @@ The form has a **Remember my preferences on this device** checkbox. When enabled
 
 Create an account or sign in from the header. The session token stays in memory and `sessionStorage` for the current browser tab; signing out or receiving an expired-session response clears it. Account requests use the backend `/auth` endpoints.
 
-After a plan is ready, choose **Approve and save** for a live plan or **Save plan** for a demo plan. A guest is asked to sign in or create an account, and the save continues after authentication. Sample plans are labelled in **My trips** and on their read-only detail pages. The **My trips** page lists approved trips newest first; open a trip to review its itinerary, estimate, map and checks, or delete it after confirming.
+After a plan is ready, choose **Approve and save** for a live plan or **Save plan** for a demo plan. A guest is asked to sign in or create an account, and the save continues after authentication. Sample plans are labelled in **My trips** and on their read-only detail pages. The **My trips** page lists approved trips newest first; open a trip to review its summary, itinerary and map, or delete it after confirming.
