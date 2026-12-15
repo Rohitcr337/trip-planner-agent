@@ -44,6 +44,10 @@ CALLS_PER_TRIP_ESTIMATE = 3
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate complete trip plans.")
     parser.add_argument("--planner", choices=("rules", "llm", "multi_agent"), default="rules")
+    parser.add_argument(
+        "--trips", type=Path, default=TRIPS_PATH, metavar="PATH",
+        help="Trip fixture JSON (default: eval/trips.json).",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="Use the deterministic sample model (default).")
     mode.add_argument("--live", action="store_true", help="Use the configured model provider and daily quota.")
@@ -82,13 +86,34 @@ def select_trips(
 
 
 def _resolve_trip(spec: dict[str, Any], today=None) -> dict[str, Any]:
-    request = {key: value for key, value in spec.items() if key not in {"id", "start_date_offset_days"}}
-    offset = spec.get("start_date_offset_days")
+    request = {
+        key: value for key, value in spec.items()
+        if key not in {"id", "start_offset_days", "start_date_offset_days"}
+    }
+    offset = spec.get("start_offset_days")
+    if offset is None:
+        offset = spec.get("start_date_offset_days")
     request["start_date"] = (
         ((today or datetime.now(timezone.utc).date()) + timedelta(days=int(offset))).isoformat()
         if offset is not None else None
     )
     return request
+
+
+def _safe_suffix(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
+
+
+def _trips_suffix(trips_path: Path) -> str:
+    stem = _safe_suffix(trips_path.stem)
+    return "" if not stem or stem == "trips" else f"_{stem}"
+
+
+def _display_path(path: Path) -> str:
+    try:
+        return path.relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        return str(path)
 
 
 _GIT_REVISION: str | None = None
@@ -627,6 +652,7 @@ def _print_report(
     results: list[dict[str, Any]], stopped: bool, *, mode: str = "offline",
     total_trips: int | None = None, selected_ids: set[str] | None = None,
     omitted_rows: int = 0, retrieval_note: str | None = None,
+    trips_file: str | None = None,
 ) -> None:
     report_ids = set(selected_ids) if selected_ids is not None else {row.get("id") for row in results}
     rows = [row for row in results if row.get("id") in report_ids]
@@ -659,6 +685,8 @@ def _print_report(
         print(f"| {row['id']} | {row.get('planner', mode)} | {status_text} | {checks} | {row['revisions']} | {unresolved} | {unsupported_rate:.1%} | {row.get('duplicate_stops', 0)} | {row.get('stops_without_kind', 0)} | {interest:.1%} | {areas} | {estimate} / {budget} | {row['seconds']:.2f} | {row['real_model_calls']} |")
     summary = summarize(rows)
     print("\nSummary")
+    if trips_file:
+        print(f"Trips file: {trips_file}")
     if retrieval_note:
         print(retrieval_note)
     print(f"Trips without a draft: {no_draft} of {total}")
@@ -914,8 +942,10 @@ def main(argv: list[str] | None = None) -> int:
         else "_no_query_ranking" if args.no_query_ranking else ""
     )
     critic_suffix = "" if args.critic == DEFAULT_PLANNER_CRITIC else f"_critic_{args.critic}"
-    output_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}{critic_suffix}.json"
-    trips = json.loads(TRIPS_PATH.read_text(encoding="utf-8"))
+    trips_path = args.trips if args.trips.is_absolute() else PROJECT_ROOT / args.trips
+    trips_suffix = _trips_suffix(trips_path)
+    output_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}{critic_suffix}{trips_suffix}.json"
+    trips = json.loads(trips_path.read_text(encoding="utf-8"))
     trips = select_trips(trips, args.only, args.max_trips)
     selected_ids = {trip["id"] for trip in trips}
     if args.live:
@@ -945,11 +975,11 @@ def main(argv: list[str] | None = None) -> int:
     _print_report(
         reported, stopped, mode=mode, total_trips=len(trips),
         selected_ids=selected_ids, omitted_rows=len(results) - len(reported),
-        retrieval_note=retrieval_note,
+        retrieval_note=retrieval_note, trips_file=_display_path(trips_path),
     )
     other_name = {"rules": "llm", "llm": "rules", "multi_agent": "llm"}[args.planner]
     other_mode = "live" if other_name in {"llm", "multi_agent"} else "offline"
-    other_path = RESULTS_DIR / f"results_{other_name}{retrieval_suffix}.json"
+    other_path = RESULTS_DIR / f"results_{other_name}{retrieval_suffix}{trips_suffix}.json"
     if other_name == "llm":
         partial_other = _partial_path(other_path)
         other_path = partial_other if partial_other.exists() and not other_path.exists() else other_path
@@ -966,7 +996,7 @@ def main(argv: list[str] | None = None) -> int:
         if setting == args.critic:
             continue
         suffix = "" if setting == DEFAULT_PLANNER_CRITIC else f"_critic_{setting}"
-        setting_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}{suffix}.json"
+        setting_path = RESULTS_DIR / f"results_{args.planner}{retrieval_suffix}{suffix}{trips_suffix}.json"
         setting_rows = _read_existing(setting_path, mode, args.no_retrieval, args.no_query_ranking)
         if mode == "live":
             setting_rows = _merge_results(
@@ -979,8 +1009,8 @@ def main(argv: list[str] | None = None) -> int:
         _print_critic_comparison(settings_rows)
     if args.no_query_ranking:
         return 0
-    paired_suffix = f"_{args.planner}" + ("" if args.no_retrieval else "_no_retrieval") + ".json"
-    paired_path = RESULTS_DIR / f"results{paired_suffix}"
+    paired_suffix = f"_{args.planner}" + ("" if args.no_retrieval else "_no_retrieval")
+    paired_path = RESULTS_DIR / f"results{paired_suffix}{trips_suffix}.json"
     paired_flags = (not args.no_retrieval, False)
     paired_rows = _merge_results(
         _read_existing(paired_path, mode, *paired_flags),

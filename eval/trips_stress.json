@@ -1,0 +1,10 @@
+[
+  {"id":"stress-budget-jaipur","destination":"Jaipur","days":2,"budget":2000,"interests":["history","architecture"],"style":"relaxed","start_offset_days":null,"avoid":[]},
+  {"id":"stress-budget-chennai","destination":"Chennai","days":3,"budget":3300,"interests":["food","markets"],"style":"packed","start_offset_days":null,"avoid":[]},
+  {"id":"stress-budget-goa","destination":"Goa","days":4,"budget":6800,"interests":["history","culture"],"style":"relaxed","start_offset_days":null,"avoid":[]},
+  {"id":"stress-outdoor-jaipur","destination":"Jaipur","days":2,"budget":12000,"interests":["nature","beaches","photography"],"style":"relaxed","start_offset_days":3,"avoid":[]},
+  {"id":"stress-outdoor-chennai","destination":"Chennai","days":3,"budget":16000,"interests":["beaches","nature","photography"],"style":"packed","start_offset_days":6,"avoid":[]},
+  {"id":"stress-long-jaipur","destination":"Jaipur","days":5,"budget":12000,"interests":["history","food","markets","crafts"],"style":"relaxed","start_offset_days":null,"avoid":[]},
+  {"id":"stress-long-goa","destination":"Goa","days":6,"budget":20000,"interests":["beaches","food","nature","photography"],"style":"packed","start_offset_days":null,"avoid":[]},
+  {"id":"stress-family-chennai","destination":"Chennai","days":3,"budget":15000,"interests":["history","food","markets"],"style":"relaxed","start_offset_days":null,"avoid":["Marina Beach"],"with_children":true}
+]

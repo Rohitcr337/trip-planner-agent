@@ -1,5 +1,6 @@
 import json
 import tempfile
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -691,6 +692,59 @@ def test_true_no_retrieval_sends_no_passages_or_candidates_to_prompt():
     assert "Hill Museum" not in prompts[0]
     stop = state["draft"]["days"][0]["stops"][0]
     assert stop["unverified"] is True and stop["sources"] == []
+
+
+def test_resolve_trip_supports_start_offset_days():
+    spec = {
+        "id": "offset", "destination": "Jaipur", "days": 1, "budget": 5000,
+        "interests": ["history"], "style": "relaxed",
+        "start_offset_days": 4, "start_date_offset_days": 9,
+        "avoid": [], "with_children": True,
+    }
+    request = eval_trips._resolve_trip(spec, today=date(2026, 1, 1))
+    assert request["start_date"] == "2026-01-05"
+    assert request["with_children"] is True
+    assert "start_offset_days" not in request
+    assert "start_date_offset_days" not in request
+
+
+def test_trips_suffix_uses_fixture_name():
+    assert eval_trips._trips_suffix(Path("eval/trips.json")) == ""
+    assert eval_trips._trips_suffix(Path("eval/trips_stress.json")) == "_trips_stress"
+    assert eval_trips._trips_suffix(Path("eval/custom set.json")) == "_custom_set"
+
+
+def test_parser_accepts_trips_path():
+    parser = eval_trips.build_parser()
+    assert parser.parse_args([]).trips == eval_trips.TRIPS_PATH
+    args = parser.parse_args(["--trips", "eval/trips_stress.json"])
+    assert args.trips == Path("eval/trips_stress.json")
+
+
+def test_main_writes_suffixed_results_and_prints_trips_file(monkeypatch, tmp_path, capsys):
+    eval_dir = tmp_path / "eval"
+    eval_dir.mkdir()
+    trips_path = eval_dir / "trips_stress.json"
+    trips_path.write_text(json.dumps([{
+        "id": "stress-1", "destination": "Jaipur", "days": 1, "budget": 5000,
+        "interests": ["history"], "style": "relaxed", "start_offset_days": 2,
+    }]), encoding="utf-8")
+    monkeypatch.setattr(eval_trips, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(eval_trips, "RESULTS_DIR", eval_dir)
+    seen = []
+
+    def fake_invoke(state):
+        seen.append(state["request"])
+        return {"draft": None}
+
+    monkeypatch.setattr(eval_trips, "planning_graph", SimpleNamespace(invoke=fake_invoke))
+    assert eval_trips.main([
+        "--planner", "rules", "--trips", str(trips_path), "--no-resume",
+    ]) == 0
+    output = capsys.readouterr().out
+    assert "Trips file: eval/trips_stress.json" in output
+    assert (eval_dir / "results_rules_trips_stress.json").exists()
+    assert seen[0]["start_date"] is not None
 
 
 def test_no_query_ranking_keeps_baseline_candidates_but_skips_query_passages():
