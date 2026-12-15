@@ -27,3 +27,4 @@ eval/results_llm*.json
 eval/results_multi_agent*.json
 eval/results_*_critic_*.json
 eval/review_*
+eval/results_*_trips_*.json
