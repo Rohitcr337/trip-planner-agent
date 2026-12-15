@@ -1,36 +1,52 @@
 {
   "mode": "offline",
   "no_retrieval": false,
+  "no_query_ranking": false,
+  "critic": "off",
+  "stamp": "6ced130:8ec3f7a7a7c9",
   "complete": true,
   "stopped_at_daily_cap": false,
   "summary": {
     "trips": 18,
-    "drafted_trips": 18,
+    "drafted_trips": 16,
     "trips_without_draft": 0,
-    "first_draft_pass_rate": 0.8888888888888888,
+    "infeasible_budget": 2,
+    "first_draft_pass_rate": 1.0,
     "pass_after_revision_rate": 0.0,
-    "mean_revisions": 0.3333333333333333,
+    "mean_revisions": 0.0,
     "unverified_stop_rate": 0.0,
     "unsupported_stop_rate": 0.0,
-    "candidate_stop_rate": 0.7570093457943925,
+    "candidate_stop_rate": 0.8061224489795918,
     "duplicate_stops": 0,
     "mean_duplicate_stops_per_plan": 0.0,
     "stops_without_kind": 0,
     "stop_kind_missing_rate": 0.0,
-    "checks_passed_rate": 0.9814814814814815,
-    "all_checks_passed_rate": 0.8888888888888888,
-    "interest_coverage": 0.8333333333333334,
-    "mean_distinct_areas_per_day": 1.1111111111111112,
-    "mean_estimate_budget_ratio": 0.9526811335677758,
-    "budget_pass_rate": 0.8888888888888888,
+    "stop_kind_variety": 0.38330853174603174,
+    "swaps_applied": 0,
+    "swaps_rejected": 0,
+    "mean_swaps_applied_per_plan": 0.0,
+    "mean_swaps_rejected_per_plan": 0.0,
+    "checks_passed_rate": 1.0,
+    "all_checks_passed_rate": 1.0,
+    "interest_coverage": 0.875,
+    "real_area_stop_rate": 0.08163265306122448,
+    "mean_distinct_areas_per_day": 0.1951219512195122,
+    "mean_estimate_budget_ratio": 0.240317862565335,
+    "budget_pass_rate": 1.0,
     "mean_real_model_calls": 0.0,
+    "total_prompt_tokens": 0,
+    "total_completion_tokens": 0,
+    "total_tokens": 0,
+    "mean_tokens_per_drafted_trip": 0.0,
     "empty_days": 2,
-    "mean_seconds": 0.08354444444444445
+    "mean_seconds": 0.11022222222222222
   },
   "results": [
     {
       "id": "jaipur-01",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Jaipur",
       "request": {
         "destination": "Jaipur",
@@ -41,14 +57,14 @@
           "architecture"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-10"
+        "start_date": "2026-12-15"
       },
       "plan": {
         "city": "Jaipur",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-10",
+            "date": "2026-12-15",
             "stops": [
               {
                 "name": "Amber Fort",
@@ -106,7 +122,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-11",
+            "date": "2026-12-16",
             "stops": [
               {
                 "name": "Jaigarh Fort",
@@ -158,20 +174,32 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 2,
+      "candidate_ids": [
+        1,
+        null,
+        2
+      ],
       "candidate_stop_rate": 0.6666666666666666,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.6666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1
+        0,
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         2,
         1
@@ -179,12 +207,17 @@
       "estimate_inr": 2150.0,
       "budget_inr": 12000.0,
       "estimate_budget_ratio": 0.17916666666666667,
-      "seconds": 0.1045,
-      "real_model_calls": 0
+      "seconds": 0.1092,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "jaipur-02",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Jaipur",
       "request": {
         "destination": "Jaipur",
@@ -195,14 +228,14 @@
           "markets"
         ],
         "style": "packed",
-        "start_date": "2026-12-16"
+        "start_date": "2026-12-21"
       },
       "plan": {
         "city": "Jaipur",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-16",
+            "date": "2026-12-21",
             "stops": [
               {
                 "name": "Amber Fort",
@@ -216,7 +249,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  5
+                  6
                 ],
                 "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
                 "kind": "sight",
@@ -235,7 +268,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-17",
+            "date": "2026-12-22",
             "stops": [
               {
                 "name": "Jaigarh Fort",
@@ -249,7 +282,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  5
+                  6
                 ],
                 "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
                 "kind": "sight",
@@ -268,7 +301,7 @@
           },
           {
             "day": 3,
-            "date": "2026-12-18",
+            "date": "2026-12-23",
             "stops": [
               {
                 "name": "Jaipur Restaurants",
@@ -282,7 +315,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  7
+                  8
                 ],
                 "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
                 "kind": "food",
@@ -320,21 +353,33 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 3,
+      "candidate_ids": [
+        1,
+        2,
+        3
+      ],
       "candidate_stop_rate": 1.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.6666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1,
-        1
+        0,
+        0,
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         1,
         1,
@@ -343,12 +388,17 @@
       "estimate_inr": 3450.0,
       "budget_inr": 18000.0,
       "estimate_budget_ratio": 0.19166666666666668,
-      "seconds": 0.0562,
-      "real_model_calls": 0
+      "seconds": 0.1135,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "jaipur-03",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Jaipur",
       "request": {
         "destination": "Jaipur",
@@ -359,14 +409,14 @@
           "crafts"
         ],
         "style": "relaxed",
-        "start_date": "2027-01-07"
+        "start_date": "2027-01-12"
       },
       "plan": {
         "city": "Jaipur",
         "days": [
           {
             "day": 1,
-            "date": "2027-01-07",
+            "date": "2027-01-12",
             "stops": [
               {
                 "name": "Amber Fort",
@@ -467,31 +517,48 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 2,
+      "candidate_ids": [
+        1,
+        2,
+        null
+      ],
       "candidate_stop_rate": 0.6666666666666666,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.6666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 0.0,
       "distinct_areas_per_day": [
-        1
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         3
       ],
       "estimate_inr": 850.0,
       "budget_inr": 5000.0,
       "estimate_budget_ratio": 0.17,
-      "seconds": 0.0493,
-      "real_model_calls": 0
+      "seconds": 0.0492,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "jaipur-04",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Jaipur",
       "request": {
         "destination": "Jaipur",
@@ -523,7 +590,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  4
+                  5
                 ],
                 "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
                 "kind": "sight",
@@ -556,7 +623,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  4
+                  5
                 ],
                 "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
                 "kind": "sight",
@@ -589,7 +656,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  6
+                  7
                 ],
                 "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
                 "kind": "food",
@@ -634,22 +701,34 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 3,
+      "candidate_ids": [
+        1,
+        2,
+        3
+      ],
       "candidate_stop_rate": 1.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.6666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1,
-        1,
+        0,
+        0,
+        0,
         0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         1,
         1,
@@ -659,12 +738,17 @@
       "estimate_inr": 4750.0,
       "budget_inr": 25000.0,
       "estimate_budget_ratio": 0.19,
-      "seconds": 0.0483,
-      "real_model_calls": 0
+      "seconds": 0.0774,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "jaipur-05",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Jaipur",
       "request": {
         "destination": "Jaipur",
@@ -675,152 +759,57 @@
           "culture"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-13"
+        "start_date": "2026-12-18"
       },
-      "plan": {
-        "city": "Jaipur",
-        "days": [
-          {
-            "day": 1,
-            "date": "2026-12-13",
-            "stops": [
-              {
-                "name": "Amber Fort",
-                "candidate_id": 1,
-                "area": "Jaipur",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 50.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  5
-                ],
-                "excerpt": "Amber Fort The fort grounds are sprawling and the information panels (Hindi/English) are somewhat limited, so it might be worth getting an audio guide or a real guide.",
-                "kind": "sight",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
-                    "section": "See"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Jaipur Restaurants",
-                "candidate_id": null,
-                "area": "Jaipur",
-                "time_slot": "afternoon",
-                "duration_minutes": 60,
-                "est_cost_inr": 150.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  7
-                ],
-                "excerpt": "Budget Sweet Savoury - Mid-range - - Splurge - In addition to these listings, see the \"Do\" listing for Chokhi Dhani.",
-                "kind": "food",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
-                    "section": "Eat"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 2,
-            "date": "2026-12-14",
-            "stops": [
-              {
-                "name": "Jaigarh Fort",
-                "candidate_id": 2,
-                "area": "Jaipur",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 50.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  5
-                ],
-                "excerpt": "If you walk up the hill to the Jaigarh Fort be prepared to pay the entry fee as the path terminates at a ticket window and there is no way around to the road.",
-                "kind": "sight",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Jaipur",
-                    "section": "See"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          }
-        ],
-        "total_est_cost_inr": 250.0,
-        "assumptions": [
-          "Offline sample; stop costs are estimates from the city cost table.",
-          "Limited sample content for this destination."
-        ]
-      },
+      "plan": null,
       "checks": {
         "budget": false,
-        "logistics": true,
-        "sources": true,
-        "avoid": true,
-        "grounding": true,
+        "logistics": false,
+        "sources": false,
+        "avoid": false,
+        "grounding": false,
         "candidate_selection": true
       },
-      "checks_passed": 5,
+      "checks_passed": 1,
       "checks_total": 6,
-      "checks_passed_rate": 0.8333333333333334,
+      "checks_passed_rate": 0.16666666666666666,
       "all_checks_passed": false,
-      "status": "checks_failed",
-      "cause": null,
-      "revisions": 3,
-      "unresolved": [
-        "Estimated total INR 2150.00 exceeds per-person trip budget INR 400.00 by INR 1750.00; breakdown: stops INR 250.00, transport and meals INR 1200.00, stay INR 700.00; three most expensive stops: Day 1, Jaipur Restaurants INR 150.00, Day 1, Amber Fort INR 50.00, Day 2, Jaigarh Fort INR 50.00."
-      ],
+      "status": "infeasible_budget",
+      "cause": "no draft was produced",
+      "minimum_budget_inr": 1900.0,
+      "budget_notice": "This budget is below the estimated minimum of INR 1,900 for 2 days (transport, meals and a budget stay). Try fewer days or a higher budget.",
+      "revisions": 0,
+      "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
-      "candidate_stops": 2,
-      "candidate_stop_rate": 0.6666666666666666,
+      "candidate_stops": 0,
+      "candidate_ids": [],
+      "candidate_stop_rate": 0.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
-      "interest_coverage": 0.5,
-      "distinct_areas_per_day": [
-        1,
-        1
-      ],
-      "stops_per_day": [
-        2,
-        1
-      ],
-      "estimate_inr": 2150.0,
+      "stop_kind_variety": 0.0,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
+      "interest_coverage": 0.0,
+      "distinct_areas_per_day": [],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
+      "stops_per_day": [],
+      "estimate_inr": 1900.0,
       "budget_inr": 400.0,
-      "estimate_budget_ratio": 5.375,
-      "seconds": 0.1052,
-      "real_model_calls": 0
+      "estimate_budget_ratio": 4.75,
+      "seconds": 0.0618,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "jaipur-06",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Jaipur",
       "request": {
         "destination": "Jaipur",
@@ -831,14 +820,14 @@
           "photography"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-30"
+        "start_date": "2027-01-04"
       },
       "plan": {
         "city": "Jaipur",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-30",
+            "date": "2027-01-04",
             "stops": [
               {
                 "name": "Jaigarh Fort",
@@ -871,7 +860,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-31",
+            "date": "2027-01-05",
             "stops": [
               {
                 "name": "Jaipur Restaurants",
@@ -904,7 +893,7 @@
           },
           {
             "day": 3,
-            "date": "2027-01-01",
+            "date": "2027-01-06",
             "stops": [],
             "weather": null,
             "weather_note": null
@@ -930,21 +919,32 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 1,
+      "candidate_ids": [
+        2,
+        null
+      ],
       "candidate_stop_rate": 0.5,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 1.0,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1,
+        0,
+        0,
         0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         1,
         1,
@@ -953,12 +953,17 @@
       "estimate_inr": 3400.0,
       "budget_inr": 14000.0,
       "estimate_budget_ratio": 0.24285714285714285,
-      "seconds": 0.1075,
-      "real_model_calls": 0
+      "seconds": 0.0543,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "chennai-01",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Chennai",
       "request": {
         "destination": "Chennai",
@@ -967,965 +972,6 @@
         "interests": [
           "history",
           "architecture"
-        ],
-        "style": "relaxed",
-        "start_date": "2026-12-09"
-      },
-      "plan": {
-        "city": "Chennai",
-        "days": [
-          {
-            "day": 1,
-            "date": "2026-12-09",
-            "stops": [
-              {
-                "name": "Mylapore Tank",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  5
-                ],
-                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Guindy National Park",
-                "candidate_id": 2,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  4
-                ],
-                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Pondy Bazaar and Ranganathan Street",
-                "candidate_id": 4,
-                "area": "Chennai",
-                "time_slot": "evening",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  4
-                ],
-                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 2,
-            "date": "2026-12-10",
-            "stops": [
-              {
-                "name": "Marina Beach",
-                "candidate_id": 1,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  4
-                ],
-                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Elliots Beach",
-                "candidate_id": 3,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  4
-                ],
-                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Bharatanatyam",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "evening",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  5
-                ],
-                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          }
-        ],
-        "total_est_cost_inr": 990.0,
-        "assumptions": [
-          "Offline sample; stop costs are estimates from the city cost table."
-        ]
-      },
-      "checks": {
-        "budget": true,
-        "logistics": true,
-        "sources": true,
-        "avoid": true,
-        "grounding": true,
-        "candidate_selection": true
-      },
-      "checks_passed": 6,
-      "checks_total": 6,
-      "checks_passed_rate": 1.0,
-      "all_checks_passed": true,
-      "status": "planned",
-      "cause": null,
-      "revisions": 0,
-      "unresolved": [],
-      "unverified_stops": 0,
-      "unsupported_stops": 0,
-      "unsupported_stop_rate": 0.0,
-      "candidate_stops": 4,
-      "candidate_stop_rate": 0.6666666666666666,
-      "duplicate_stops": 0,
-      "stops_without_kind": 0,
-      "interest_coverage": 0.5,
-      "distinct_areas_per_day": [
-        1,
-        1
-      ],
-      "stops_per_day": [
-        3,
-        3
-      ],
-      "estimate_inr": 2770.0,
-      "budget_inr": 10000.0,
-      "estimate_budget_ratio": 0.277,
-      "seconds": 0.0616,
-      "real_model_calls": 0
-    },
-    {
-      "id": "chennai-02",
-      "planner": "rules",
-      "destination": "Chennai",
-      "request": {
-        "destination": "Chennai",
-        "days": 3,
-        "budget": 16000.0,
-        "interests": [
-          "food",
-          "markets"
-        ],
-        "style": "packed",
-        "start_date": "2026-12-18"
-      },
-      "plan": {
-        "city": "Chennai",
-        "days": [
-          {
-            "day": 1,
-            "date": "2026-12-18",
-            "stops": [
-              {
-                "name": "Marina Beach",
-                "candidate_id": 2,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  3
-                ],
-                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Bharatanatyam",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  4
-                ],
-                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Chennai Restaurants",
-                "candidate_id": 1,
-                "area": "Chennai",
-                "time_slot": "evening",
-                "duration_minutes": 60,
-                "est_cost_inr": 120.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  1
-                ],
-                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
-                "kind": "food",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Eat"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 2,
-            "date": "2026-12-19",
-            "stops": [
-              {
-                "name": "Guindy National Park",
-                "candidate_id": 3,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  3
-                ],
-                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Pondy Bazaar and Ranganathan Street",
-                "candidate_id": 5,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  3
-                ],
-                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Chepauk",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "evening",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  6
-                ],
-                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 3,
-            "date": "2026-12-20",
-            "stops": [
-              {
-                "name": "Elliots Beach",
-                "candidate_id": 4,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  3
-                ],
-                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Mylapore Tank",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  4
-                ],
-                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          }
-        ],
-        "total_est_cost_inr": 1275.0,
-        "assumptions": [
-          "Offline sample; stop costs are estimates from the city cost table.",
-          "Limited sample content for this destination."
-        ]
-      },
-      "checks": {
-        "budget": true,
-        "logistics": true,
-        "sources": true,
-        "avoid": true,
-        "grounding": true,
-        "candidate_selection": true
-      },
-      "checks_passed": 6,
-      "checks_total": 6,
-      "checks_passed_rate": 1.0,
-      "all_checks_passed": true,
-      "status": "planned",
-      "cause": null,
-      "revisions": 0,
-      "unresolved": [],
-      "unverified_stops": 0,
-      "unsupported_stops": 0,
-      "unsupported_stop_rate": 0.0,
-      "candidate_stops": 5,
-      "candidate_stop_rate": 0.625,
-      "duplicate_stops": 0,
-      "stops_without_kind": 0,
-      "interest_coverage": 1.0,
-      "distinct_areas_per_day": [
-        1,
-        1,
-        1
-      ],
-      "stops_per_day": [
-        3,
-        3,
-        2
-      ],
-      "estimate_inr": 4345.0,
-      "budget_inr": 16000.0,
-      "estimate_budget_ratio": 0.2715625,
-      "seconds": 0.0725,
-      "real_model_calls": 0
-    },
-    {
-      "id": "chennai-03",
-      "planner": "rules",
-      "destination": "Chennai",
-      "request": {
-        "destination": "Chennai",
-        "days": 1,
-        "budget": 4500.0,
-        "interests": [
-          "culture",
-          "music"
-        ],
-        "style": "relaxed",
-        "start_date": "2027-01-02"
-      },
-      "plan": {
-        "city": "Chennai",
-        "days": [
-          {
-            "day": 1,
-            "date": "2027-01-02",
-            "stops": [
-              {
-                "name": "Bharatanatyam",
-                "candidate_id": 1,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  5
-                ],
-                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Mylapore Tank",
-                "candidate_id": 2,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  5
-                ],
-                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Marina Beach",
-                "candidate_id": 3,
-                "area": "Chennai",
-                "time_slot": "evening",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  7
-                ],
-                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          }
-        ],
-        "total_est_cost_inr": 495.0,
-        "assumptions": [
-          "Offline sample; stop costs are estimates from the city cost table."
-        ]
-      },
-      "checks": {
-        "budget": true,
-        "logistics": true,
-        "sources": true,
-        "avoid": true,
-        "grounding": true,
-        "candidate_selection": true
-      },
-      "checks_passed": 6,
-      "checks_total": 6,
-      "checks_passed_rate": 1.0,
-      "all_checks_passed": true,
-      "status": "planned",
-      "cause": null,
-      "revisions": 0,
-      "unresolved": [],
-      "unverified_stops": 0,
-      "unsupported_stops": 0,
-      "unsupported_stop_rate": 0.0,
-      "candidate_stops": 3,
-      "candidate_stop_rate": 1.0,
-      "duplicate_stops": 0,
-      "stops_without_kind": 0,
-      "interest_coverage": 1.0,
-      "distinct_areas_per_day": [
-        1
-      ],
-      "stops_per_day": [
-        3
-      ],
-      "estimate_inr": 985.0,
-      "budget_inr": 4500.0,
-      "estimate_budget_ratio": 0.21888888888888888,
-      "seconds": 0.0604,
-      "real_model_calls": 0
-    },
-    {
-      "id": "chennai-04",
-      "planner": "rules",
-      "destination": "Chennai",
-      "request": {
-        "destination": "Chennai",
-        "days": 4,
-        "budget": 24000.0,
-        "interests": [
-          "history",
-          "food"
-        ],
-        "style": "packed",
-        "start_date": null
-      },
-      "plan": {
-        "city": "Chennai",
-        "days": [
-          {
-            "day": 1,
-            "date": null,
-            "stops": [
-              {
-                "name": "Marina Beach",
-                "candidate_id": 2,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  6
-                ],
-                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Chennai Restaurants",
-                "candidate_id": 1,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 60,
-                "est_cost_inr": 120.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  1
-                ],
-                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
-                "kind": "food",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Eat"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 2,
-            "date": null,
-            "stops": [
-              {
-                "name": "Guindy National Park",
-                "candidate_id": 3,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  6
-                ],
-                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Mylapore Tank",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  7
-                ],
-                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 3,
-            "date": null,
-            "stops": [
-              {
-                "name": "Elliots Beach",
-                "candidate_id": 4,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  6
-                ],
-                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Bharatanatyam",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  7
-                ],
-                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          },
-          {
-            "day": 4,
-            "date": null,
-            "stops": [
-              {
-                "name": "Pondy Bazaar and Ranganathan Street",
-                "candidate_id": 5,
-                "area": "Chennai",
-                "time_slot": "morning",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  6
-                ],
-                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              },
-              {
-                "name": "Chepauk",
-                "candidate_id": null,
-                "area": "Chennai",
-                "time_slot": "afternoon",
-                "duration_minutes": 90,
-                "est_cost_inr": 165.0,
-                "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
-                "lat": null,
-                "lon": null,
-                "passage_ids": [
-                  9
-                ],
-                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
-                "kind": "activity",
-                "sources": [
-                  {
-                    "source_name": "Wikivoyage",
-                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
-                    "section": "Do"
-                  }
-                ],
-                "unverified": false
-              }
-            ],
-            "weather": null,
-            "weather_note": null
-          }
-        ],
-        "total_est_cost_inr": 1275.0,
-        "assumptions": [
-          "Offline sample; stop costs are estimates from the city cost table.",
-          "Limited sample content for this destination."
-        ]
-      },
-      "checks": {
-        "budget": true,
-        "logistics": true,
-        "sources": true,
-        "avoid": true,
-        "grounding": true,
-        "candidate_selection": true
-      },
-      "checks_passed": 6,
-      "checks_total": 6,
-      "checks_passed_rate": 1.0,
-      "all_checks_passed": true,
-      "status": "planned",
-      "cause": null,
-      "revisions": 0,
-      "unresolved": [],
-      "unverified_stops": 0,
-      "unsupported_stops": 0,
-      "unsupported_stop_rate": 0.0,
-      "candidate_stops": 5,
-      "candidate_stop_rate": 0.625,
-      "duplicate_stops": 0,
-      "stops_without_kind": 0,
-      "interest_coverage": 0.5,
-      "distinct_areas_per_day": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "stops_per_day": [
-        2,
-        2,
-        2,
-        2
-      ],
-      "estimate_inr": 5635.0,
-      "budget_inr": 24000.0,
-      "estimate_budget_ratio": 0.23479166666666668,
-      "seconds": 0.0735,
-      "real_model_calls": 0
-    },
-    {
-      "id": "chennai-05",
-      "planner": "rules",
-      "destination": "Chennai",
-      "request": {
-        "destination": "Chennai",
-        "days": 2,
-        "budget": 350.0,
-        "interests": [
-          "history",
-          "culture"
         ],
         "style": "relaxed",
         "start_date": "2026-12-14"
@@ -1938,20 +984,20 @@
             "date": "2026-12-14",
             "stops": [
               {
-                "name": "Bharatanatyam",
+                "name": "Mylapore Tank",
                 "candidate_id": null,
                 "area": "Chennai",
                 "time_slot": "morning",
                 "duration_minutes": 90,
                 "est_cost_inr": 165.0,
                 "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
+                "outdoor": false,
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
                   6
                 ],
-                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
                 "kind": "activity",
                 "sources": [
                   {
@@ -2071,20 +1117,20 @@
                 "unverified": false
               },
               {
-                "name": "Mylapore Tank",
+                "name": "Bharatanatyam",
                 "candidate_id": null,
                 "area": "Chennai",
                 "time_slot": "evening",
                 "duration_minutes": 90,
                 "est_cost_inr": 165.0,
                 "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": false,
+                "outdoor": null,
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
                   6
                 ],
-                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
                 "kind": "activity",
                 "sources": [
                   {
@@ -2106,48 +1152,919 @@
         ]
       },
       "checks": {
-        "budget": false,
+        "budget": true,
         "logistics": true,
         "sources": true,
         "avoid": true,
         "grounding": true,
         "candidate_selection": true
       },
-      "checks_passed": 5,
+      "checks_passed": 6,
       "checks_total": 6,
-      "checks_passed_rate": 0.8333333333333334,
-      "all_checks_passed": false,
-      "status": "checks_failed",
+      "checks_passed_rate": 1.0,
+      "all_checks_passed": true,
+      "status": "planned",
       "cause": null,
-      "revisions": 3,
-      "unresolved": [
-        "Estimated total INR 2770.00 exceeds per-person trip budget INR 350.00 by INR 2420.00; breakdown: stops INR 990.00, transport and meals INR 980.00, stay INR 800.00; three most expensive stops: Day 1, Bharatanatyam INR 165.00, Day 1, Guindy National Park INR 165.00, Day 1, Pondy Bazaar and Ranganathan Street INR 165.00."
-      ],
+      "minimum_budget_inr": null,
+      "budget_notice": null,
+      "revisions": 0,
+      "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 4,
+      "candidate_ids": [
+        null,
+        2,
+        4,
+        1,
+        3,
+        null
+      ],
       "candidate_stop_rate": 0.6666666666666666,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.16666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 0.5,
       "distinct_areas_per_day": [
-        1,
-        1
+        0,
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         3,
         3
       ],
       "estimate_inr": 2770.0,
+      "budget_inr": 10000.0,
+      "estimate_budget_ratio": 0.277,
+      "seconds": 0.0822,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    {
+      "id": "chennai-02",
+      "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
+      "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 3,
+        "budget": 16000.0,
+        "interests": [
+          "food",
+          "markets"
+        ],
+        "style": "packed",
+        "start_date": "2026-12-23"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2026-12-23",
+            "stops": [
+              {
+                "name": "Marina Beach",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chennai Restaurants",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 60,
+                "est_cost_inr": 120.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": "2026-12-24",
+            "stops": [
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 5,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chepauk",
+                "candidate_id": 7,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  6
+                ],
+                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": "2026-12-25",
+            "stops": [
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  3
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  4
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1275.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true,
+        "grounding": true,
+        "candidate_selection": true
+      },
+      "checks_passed": 6,
+      "checks_total": 6,
+      "checks_passed_rate": 1.0,
+      "all_checks_passed": true,
+      "status": "planned",
+      "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "unsupported_stops": 0,
+      "unsupported_stop_rate": 0.0,
+      "candidate_stops": 6,
+      "candidate_ids": [
+        2,
+        null,
+        1,
+        3,
+        5,
+        7,
+        4,
+        null
+      ],
+      "candidate_stop_rate": 0.75,
+      "duplicate_stops": 0,
+      "stops_without_kind": 0,
+      "stop_kind_variety": 0.25,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
+      "interest_coverage": 1.0,
+      "distinct_areas_per_day": [
+        0,
+        0,
+        0
+      ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
+      "stops_per_day": [
+        3,
+        3,
+        2
+      ],
+      "estimate_inr": 4345.0,
+      "budget_inr": 16000.0,
+      "estimate_budget_ratio": 0.2715625,
+      "seconds": 0.0938,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    {
+      "id": "chennai-03",
+      "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
+      "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 1,
+        "budget": 4500.0,
+        "interests": [
+          "culture",
+          "music"
+        ],
+        "style": "relaxed",
+        "start_date": "2027-01-07"
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": "2027-01-07",
+            "stops": [
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  5
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Marina Beach",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "evening",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 495.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table."
+        ]
+      },
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true,
+        "grounding": true,
+        "candidate_selection": true
+      },
+      "checks_passed": 6,
+      "checks_total": 6,
+      "checks_passed_rate": 1.0,
+      "all_checks_passed": true,
+      "status": "planned",
+      "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "unsupported_stops": 0,
+      "unsupported_stop_rate": 0.0,
+      "candidate_stops": 3,
+      "candidate_ids": [
+        1,
+        2,
+        3
+      ],
+      "candidate_stop_rate": 1.0,
+      "duplicate_stops": 0,
+      "stops_without_kind": 0,
+      "stop_kind_variety": 0.3333333333333333,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
+      "interest_coverage": 1.0,
+      "distinct_areas_per_day": [
+        0
+      ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
+      "stops_per_day": [
+        3
+      ],
+      "estimate_inr": 985.0,
+      "budget_inr": 4500.0,
+      "estimate_budget_ratio": 0.21888888888888888,
+      "seconds": 0.0727,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    {
+      "id": "chennai-04",
+      "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
+      "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 4,
+        "budget": 24000.0,
+        "interests": [
+          "history",
+          "food"
+        ],
+        "style": "packed",
+        "start_date": null
+      },
+      "plan": {
+        "city": "Chennai",
+        "days": [
+          {
+            "day": 1,
+            "date": null,
+            "stops": [
+              {
+                "name": "Marina Beach",
+                "candidate_id": 2,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chennai Restaurants",
+                "candidate_id": 1,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 60,
+                "est_cost_inr": 120.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  1
+                ],
+                "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
+                "kind": "food",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Eat"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 2,
+            "date": null,
+            "stops": [
+              {
+                "name": "Guindy National Park",
+                "candidate_id": 3,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Chennai is home to Guindy National Park, the smallest national park in India.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Mylapore Tank",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": false,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  8
+                ],
+                "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 3,
+            "date": null,
+            "stops": [
+              {
+                "name": "Elliots Beach",
+                "candidate_id": 4,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": true,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Chennai has several well-known beaches. The Marina Beach in Central Chennai is the second-longest beach in the world after Cox's Bazar in Bangladesh.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Bharatanatyam",
+                "candidate_id": null,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  8
+                ],
+                "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          },
+          {
+            "day": 4,
+            "date": null,
+            "stops": [
+              {
+                "name": "Pondy Bazaar and Ranganathan Street",
+                "candidate_id": 5,
+                "area": "Chennai",
+                "time_slot": "morning",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  7
+                ],
+                "excerpt": "Stroll along the over crowded Pondy Bazaar and Ranganathan Street and try your skills in bargaining for knick-knacks.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              },
+              {
+                "name": "Chepauk",
+                "candidate_id": 8,
+                "area": "Chennai",
+                "time_slot": "afternoon",
+                "duration_minutes": 90,
+                "est_cost_inr": 165.0,
+                "notes": "Offline sample based on the retrieved passage; verify current details.",
+                "outdoor": null,
+                "lat": null,
+                "lon": null,
+                "passage_ids": [
+                  10
+                ],
+                "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
+                "kind": "activity",
+                "sources": [
+                  {
+                    "source_name": "Wikivoyage",
+                    "source_url": "https://en.wikivoyage.org/wiki/Chennai",
+                    "section": "Do"
+                  }
+                ],
+                "unverified": false
+              }
+            ],
+            "weather": null,
+            "weather_note": null
+          }
+        ],
+        "total_est_cost_inr": 1275.0,
+        "assumptions": [
+          "Offline sample; stop costs are estimates from the city cost table.",
+          "Limited sample content for this destination."
+        ]
+      },
+      "checks": {
+        "budget": true,
+        "logistics": true,
+        "sources": true,
+        "avoid": true,
+        "grounding": true,
+        "candidate_selection": true
+      },
+      "checks_passed": 6,
+      "checks_total": 6,
+      "checks_passed_rate": 1.0,
+      "all_checks_passed": true,
+      "status": "planned",
+      "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "unsupported_stops": 0,
+      "unsupported_stop_rate": 0.0,
+      "candidate_stops": 6,
+      "candidate_ids": [
+        2,
+        1,
+        3,
+        null,
+        4,
+        null,
+        5,
+        8
+      ],
+      "candidate_stop_rate": 0.75,
+      "duplicate_stops": 0,
+      "stops_without_kind": 0,
+      "stop_kind_variety": 0.25,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
+      "interest_coverage": 0.5,
+      "distinct_areas_per_day": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
+      "stops_per_day": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "estimate_inr": 5635.0,
+      "budget_inr": 24000.0,
+      "estimate_budget_ratio": 0.23479166666666668,
+      "seconds": 0.0998,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    {
+      "id": "chennai-05",
+      "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
+      "destination": "Chennai",
+      "request": {
+        "destination": "Chennai",
+        "days": 2,
+        "budget": 350.0,
+        "interests": [
+          "history",
+          "culture"
+        ],
+        "style": "relaxed",
+        "start_date": "2026-12-19"
+      },
+      "plan": null,
+      "checks": {
+        "budget": false,
+        "logistics": false,
+        "sources": false,
+        "avoid": false,
+        "grounding": false,
+        "candidate_selection": true
+      },
+      "checks_passed": 1,
+      "checks_total": 6,
+      "checks_passed_rate": 0.16666666666666666,
+      "all_checks_passed": false,
+      "status": "infeasible_budget",
+      "cause": "no draft was produced",
+      "minimum_budget_inr": 1780.0,
+      "budget_notice": "This budget is below the estimated minimum of INR 1,780 for 2 days (transport, meals and a budget stay). Try fewer days or a higher budget.",
+      "revisions": 0,
+      "unresolved": [],
+      "unverified_stops": 0,
+      "unsupported_stops": 0,
+      "unsupported_stop_rate": 0.0,
+      "candidate_stops": 0,
+      "candidate_ids": [],
+      "candidate_stop_rate": 0.0,
+      "duplicate_stops": 0,
+      "stops_without_kind": 0,
+      "stop_kind_variety": 0.0,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
+      "interest_coverage": 0.0,
+      "distinct_areas_per_day": [],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
+      "stops_per_day": [],
+      "estimate_inr": 1780.0,
       "budget_inr": 350.0,
-      "estimate_budget_ratio": 7.914285714285715,
-      "seconds": 0.1535,
-      "real_model_calls": 0
+      "estimate_budget_ratio": 5.085714285714285,
+      "seconds": 0.0654,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "chennai-06",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Chennai",
       "request": {
         "destination": "Chennai",
@@ -2158,14 +2075,14 @@
           "photography"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-26"
+        "start_date": "2026-12-31"
       },
       "plan": {
         "city": "Chennai",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-26",
+            "date": "2026-12-31",
             "stops": [
               {
                 "name": "Elliots Beach",
@@ -2194,7 +2111,7 @@
               },
               {
                 "name": "Chepauk",
-                "candidate_id": null,
+                "candidate_id": 13,
                 "area": "Chennai",
                 "time_slot": "afternoon",
                 "duration_minutes": 90,
@@ -2204,7 +2121,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  8
+                  10
                 ],
                 "excerpt": "Close to Chepauk there are several sporting goods stores where you can buy good quality cricket equipment at low prices.",
                 "kind": "activity",
@@ -2229,7 +2146,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  9
+                  11
                 ],
                 "excerpt": "Chennai has numerous restaurants, offering an assortment of cuisine. The beach restaurants are well-maintained and serve great food during the evenings.",
                 "kind": "food",
@@ -2248,7 +2165,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-27",
+            "date": "2027-01-01",
             "stops": [
               {
                 "name": "Guindy National Park",
@@ -2287,7 +2204,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  7
+                  9
                 ],
                 "excerpt": "Take a bus or an auto to Mylapore Tank and take a walk around Mylapore especially in and around the Kapaleeshwarar Temple.",
                 "kind": "activity",
@@ -2306,7 +2223,7 @@
           },
           {
             "day": 3,
-            "date": "2026-12-28",
+            "date": "2027-01-02",
             "stops": [
               {
                 "name": "Pondy Bazaar and Ranganathan Street",
@@ -2345,7 +2262,7 @@
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  7
+                  9
                 ],
                 "excerpt": "Music and dance Chennai is a major centre of Bharatanatyam with over 1,000 dance performances a year.",
                 "kind": "activity",
@@ -2383,21 +2300,37 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
-      "candidate_stops": 3,
-      "candidate_stop_rate": 0.42857142857142855,
+      "candidate_stops": 4,
+      "candidate_ids": [
+        2,
+        13,
+        null,
+        3,
+        null,
+        4,
+        null
+      ],
+      "candidate_stop_rate": 0.5714285714285714,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.2857142857142857,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1,
-        1
+        0,
+        0,
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         3,
         2,
@@ -2406,12 +2339,17 @@
       "estimate_inr": 4180.0,
       "budget_inr": 13000.0,
       "estimate_budget_ratio": 0.32153846153846155,
-      "seconds": 0.0602,
-      "real_model_calls": 0
+      "seconds": 0.0869,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "goa-01",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Goa",
       "request": {
         "destination": "Goa",
@@ -2422,14 +2360,14 @@
           "history"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-11"
+        "start_date": "2026-12-16"
       },
       "plan": {
         "city": "Goa",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-11",
+            "date": "2026-12-16",
             "stops": [
               {
                 "name": "Candolim and Sinquerim",
@@ -2512,7 +2450,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-12",
+            "date": "2026-12-17",
             "stops": [
               {
                 "name": "Chapora",
@@ -2613,20 +2551,35 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 6,
+      "candidate_ids": [
+        1,
+        3,
+        5,
+        2,
+        4,
+        6
+      ],
       "candidate_stop_rate": 1.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.16666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        2,
-        2
+        1,
+        1
       ],
+      "real_area_stops": 2,
+      "real_area_stop_rate": 0.3333333333333333,
       "stops_per_day": [
         3,
         3
@@ -2634,12 +2587,17 @@
       "estimate_inr": 3100.0,
       "budget_inr": 15000.0,
       "estimate_budget_ratio": 0.20666666666666667,
-      "seconds": 0.0758,
-      "real_model_calls": 0
+      "seconds": 0.1262,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "goa-02",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Goa",
       "request": {
         "destination": "Goa",
@@ -2650,14 +2608,14 @@
           "markets"
         ],
         "style": "packed",
-        "start_date": "2026-12-20"
+        "start_date": "2026-12-25"
       },
       "plan": {
         "city": "Goa",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-20",
+            "date": "2026-12-25",
             "stops": [
               {
                 "name": "Panaji",
@@ -2765,7 +2723,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-21",
+            "date": "2026-12-26",
             "stops": [
               {
                 "name": "Naval Aviation Museum",
@@ -2873,7 +2831,7 @@
           },
           {
             "day": 3,
-            "date": "2026-12-22",
+            "date": "2026-12-27",
             "stops": [
               {
                 "name": "Christian religious art",
@@ -2999,21 +2957,42 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 10,
+      "candidate_ids": [
+        2,
+        6,
+        9,
+        1,
+        4,
+        7,
+        null,
+        14,
+        5,
+        8,
+        null,
+        15
+      ],
       "candidate_stop_rate": 0.8333333333333334,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.16666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1,
-        1
+        0,
+        0,
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         4,
         4,
@@ -3022,12 +3001,17 @@
       "estimate_inr": 5650.0,
       "budget_inr": 22000.0,
       "estimate_budget_ratio": 0.25681818181818183,
-      "seconds": 0.1151,
-      "real_model_calls": 0
+      "seconds": 0.1912,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "goa-03",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Goa",
       "request": {
         "destination": "Goa",
@@ -3038,18 +3022,18 @@
           "crafts"
         ],
         "style": "relaxed",
-        "start_date": "2027-01-05"
+        "start_date": "2027-01-10"
       },
       "plan": {
         "city": "Goa",
         "days": [
           {
             "day": 1,
-            "date": "2027-01-05",
+            "date": "2027-01-10",
             "stops": [
               {
                 "name": "Christian religious art",
-                "candidate_id": 4,
+                "candidate_id": 1,
                 "area": "Goa",
                 "time_slot": "morning",
                 "duration_minutes": 90,
@@ -3074,7 +3058,7 @@
               },
               {
                 "name": "Candolim",
-                "candidate_id": 6,
+                "candidate_id": 2,
                 "area": "Goa",
                 "time_slot": "afternoon",
                 "duration_minutes": 90,
@@ -3099,7 +3083,7 @@
               },
               {
                 "name": "Panaji",
-                "candidate_id": 1,
+                "candidate_id": 3,
                 "area": "Goa",
                 "time_slot": "evening",
                 "duration_minutes": 90,
@@ -3146,31 +3130,48 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 3,
+      "candidate_ids": [
+        1,
+        2,
+        3
+      ],
       "candidate_stop_rate": 1.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.3333333333333333,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         3
       ],
       "estimate_inr": 1150.0,
       "budget_inr": 6500.0,
       "estimate_budget_ratio": 0.17692307692307693,
-      "seconds": 0.0756,
-      "real_model_calls": 0
+      "seconds": 0.097,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "goa-04",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Goa",
       "request": {
         "destination": "Goa",
@@ -3300,7 +3301,7 @@
             "stops": [
               {
                 "name": "Anjuna beach",
-                "candidate_id": null,
+                "candidate_id": 18,
                 "area": "Goa",
                 "time_slot": "morning",
                 "duration_minutes": 90,
@@ -3638,22 +3639,47 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
-      "candidate_stops": 10,
-      "candidate_stop_rate": 0.625,
+      "candidate_stops": 11,
+      "candidate_ids": [
+        null,
+        5,
+        9,
+        1,
+        18,
+        6,
+        null,
+        14,
+        null,
+        7,
+        null,
+        15,
+        2,
+        4,
+        8,
+        null
+      ],
+      "candidate_stop_rate": 0.6875,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.125,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
+        0,
         1,
-        2,
-        2,
-        1
+        1,
+        0
       ],
+      "real_area_stops": 2,
+      "real_area_stop_rate": 0.125,
       "stops_per_day": [
         4,
         4,
@@ -3663,12 +3689,17 @@
       "estimate_inr": 7650.0,
       "budget_inr": 30000.0,
       "estimate_budget_ratio": 0.255,
-      "seconds": 0.1224,
-      "real_model_calls": 0
+      "seconds": 0.2468,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "goa-05",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Goa",
       "request": {
         "destination": "Goa",
@@ -3679,14 +3710,14 @@
           "culture"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-12"
+        "start_date": "2026-12-17"
       },
       "plan": {
         "city": "Goa",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-12",
+            "date": "2026-12-17",
             "stops": [
               {
                 "name": "Christian religious art",
@@ -3769,7 +3800,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-13",
+            "date": "2026-12-18",
             "stops": [
               {
                 "name": "Candolim",
@@ -3870,20 +3901,35 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 6,
+      "candidate_ids": [
+        1,
+        3,
+        5,
+        2,
+        4,
+        6
+      ],
       "candidate_stop_rate": 1.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.16666666666666666,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
-        1,
-        1
+        0,
+        0
       ],
+      "real_area_stops": 0,
+      "real_area_stop_rate": 0.0,
       "stops_per_day": [
         3,
         3
@@ -3891,12 +3937,17 @@
       "estimate_inr": 3100.0,
       "budget_inr": 8500.0,
       "estimate_budget_ratio": 0.36470588235294116,
-      "seconds": 0.0741,
-      "real_model_calls": 0
+      "seconds": 0.2149,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     },
     {
       "id": "goa-06",
       "planner": "rules",
+      "critic": "off",
+      "stamp": "6ced130:8ec3f7a7a7c9",
       "destination": "Goa",
       "request": {
         "destination": "Goa",
@@ -3907,14 +3958,14 @@
           "beaches"
         ],
         "style": "relaxed",
-        "start_date": "2026-12-28"
+        "start_date": "2027-01-02"
       },
       "plan": {
         "city": "Goa",
         "days": [
           {
             "day": 1,
-            "date": "2026-12-28",
+            "date": "2027-01-02",
             "stops": [
               {
                 "name": "Candolim and Sinquerim",
@@ -3967,26 +4018,26 @@
                 "unverified": false
               },
               {
-                "name": "Kitesurfing",
+                "name": "Chapora",
                 "candidate_id": 7,
-                "area": "North Goa",
+                "area": "Goa",
                 "time_slot": "evening",
                 "duration_minutes": 90,
-                "est_cost_inr": 175.0,
+                "est_cost_inr": 50.0,
                 "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": null,
+                "outdoor": true,
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  3
+                  2
                 ],
-                "excerpt": "Not the best place in the world to try kite surfing, but it still has something to offer. Check Morjim, Arambol and Aswem beaches in North Goa.",
-                "kind": "activity",
+                "excerpt": "Home of the Chapora fort. Close to Vagator and Anjuna beaches.",
+                "kind": "sight",
                 "sources": [
                   {
                     "source_name": "Wikivoyage",
                     "source_url": "https://en.wikivoyage.org/wiki/Goa",
-                    "section": "Do"
+                    "section": "See"
                   }
                 ],
                 "unverified": false
@@ -3997,7 +4048,7 @@
           },
           {
             "day": 2,
-            "date": "2026-12-29",
+            "date": "2027-01-03",
             "stops": [
               {
                 "name": "Morjim beach",
@@ -4025,20 +4076,20 @@
                 "unverified": false
               },
               {
-                "name": "Chapora",
+                "name": "Cotigao Wildlife Sanctuary",
                 "candidate_id": 5,
                 "area": "Goa",
                 "time_slot": "afternoon",
                 "duration_minutes": 90,
                 "est_cost_inr": 50.0,
                 "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
+                "outdoor": null,
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  2
+                  6
                 ],
-                "excerpt": "Home of the Chapora fort. Close to Vagator and Anjuna beaches.",
+                "excerpt": "The Cotigao Wildlife Sanctuary in Canacona is a forest with rare plants and tall tree where hardly any light can reach to the ground.",
                 "kind": "sight",
                 "sources": [
                   {
@@ -4050,26 +4101,26 @@
                 "unverified": false
               },
               {
-                "name": "Paragliding",
-                "candidate_id": 9,
-                "area": "North Goa",
+                "name": "Colva beach",
+                "candidate_id": 8,
+                "area": "Goa",
                 "time_slot": "evening",
                 "duration_minutes": 90,
-                "est_cost_inr": 175.0,
+                "est_cost_inr": 50.0,
                 "notes": "Offline sample based on the retrieved passage; verify current details.",
                 "outdoor": true,
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  3
+                  2
                 ],
-                "excerpt": "Check Arambol beach in North Goa for tandem paragliders.",
-                "kind": "activity",
+                "excerpt": "Known for its scenic beauty. This is part of Salcete, Goa's only Catholic majority sub-district. Once a very hospitable area, now relations are getting monetised thanks to tourism.",
+                "kind": "sight",
                 "sources": [
                   {
                     "source_name": "Wikivoyage",
                     "source_url": "https://en.wikivoyage.org/wiki/Goa",
-                    "section": "Do"
+                    "section": "See"
                   }
                 ],
                 "unverified": false
@@ -4080,7 +4131,7 @@
           },
           {
             "day": 3,
-            "date": "2026-12-30",
+            "date": "2027-01-04",
             "stops": [
               {
                 "name": "Palolem beach",
@@ -4108,20 +4159,20 @@
                 "unverified": false
               },
               {
-                "name": "Colva beach",
+                "name": "Salim Ali Bird Sanctuary",
                 "candidate_id": 6,
                 "area": "Goa",
                 "time_slot": "afternoon",
                 "duration_minutes": 90,
                 "est_cost_inr": 50.0,
                 "notes": "Offline sample based on the retrieved passage; verify current details.",
-                "outdoor": true,
+                "outdoor": null,
                 "lat": null,
                 "lon": null,
                 "passage_ids": [
-                  2
+                  6
                 ],
-                "excerpt": "Known for its scenic beauty. This is part of Salcete, Goa's only Catholic majority sub-district. Once a very hospitable area, now relations are getting monetised thanks to tourism.",
+                "excerpt": "Salim Ali Bird Sanctuary in Panaji requires permission from Chief Wildlife Warden.",
                 "kind": "sight",
                 "sources": [
                   {
@@ -4133,9 +4184,9 @@
                 "unverified": false
               },
               {
-                "name": "Relax at the beaches",
-                "candidate_id": 10,
-                "area": "Goa",
+                "name": "Kitesurfing",
+                "candidate_id": 9,
+                "area": "North Goa",
                 "time_slot": "evening",
                 "duration_minutes": 90,
                 "est_cost_inr": 175.0,
@@ -4146,7 +4197,7 @@
                 "passage_ids": [
                   3
                 ],
-                "excerpt": "Goa has an almost unbroken 70 km coastline of beaches. Don't forget to carry suntan, towels and chappals along when hitting the beach.",
+                "excerpt": "Not the best place in the world to try kite surfing, but it still has something to offer. Check Morjim, Arambol and Aswem beaches in North Goa.",
                 "kind": "activity",
                 "sources": [
                   {
@@ -4162,7 +4213,7 @@
             "weather_note": null
           }
         ],
-        "total_est_cost_inr": 825.0,
+        "total_est_cost_inr": 575.0,
         "assumptions": [
           "Offline sample; stop costs are estimates from the city cost table."
         ]
@@ -4181,31 +4232,52 @@
       "all_checks_passed": true,
       "status": "planned",
       "cause": null,
+      "minimum_budget_inr": null,
+      "budget_notice": null,
       "revisions": 0,
       "unresolved": [],
       "unverified_stops": 0,
       "unsupported_stops": 0,
       "unsupported_stop_rate": 0.0,
       "candidate_stops": 9,
+      "candidate_ids": [
+        1,
+        4,
+        7,
+        2,
+        5,
+        8,
+        3,
+        6,
+        9
+      ],
       "candidate_stop_rate": 1.0,
       "duplicate_stops": 0,
       "stops_without_kind": 0,
+      "stop_kind_variety": 0.2222222222222222,
+      "swaps_applied": 0,
+      "swaps_rejected": 0,
       "interest_coverage": 1.0,
       "distinct_areas_per_day": [
         2,
-        2,
+        0,
         2
       ],
+      "real_area_stops": 4,
+      "real_area_stop_rate": 0.4444444444444444,
       "stops_per_day": [
         3,
         3,
         3
       ],
-      "estimate_inr": 5425.0,
+      "estimate_inr": 5175.0,
       "budget_inr": 18000.0,
-      "estimate_budget_ratio": 0.3013888888888889,
-      "seconds": 0.0881,
-      "real_model_calls": 0
+      "estimate_budget_ratio": 0.2875,
+      "seconds": 0.1417,
+      "real_model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
     }
   ]
 }
