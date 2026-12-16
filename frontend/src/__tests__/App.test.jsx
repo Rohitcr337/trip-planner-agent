@@ -77,7 +77,7 @@ describe("App", () => {
     expect(streamPlan.mock.calls[1][0]).toEqual(streamPlan.mock.calls[0][0]);
   });
 
-  it("uses the real result fields, removes duplicate headings, hides finished progress, and skips map when no stop has coordinates", async () => {
+  it("uses the real result fields, removes duplicate headings, hides finished progress, and always shows the map card", async () => {
     streamPlan.mockImplementation(async (_request, onEvent) => {
       onEvent({ type: "step", data: { name: "intake", message: "Trip details validated.", elapsed_seconds: 0.1 } });
       onEvent({ type: "result", data: result });
@@ -96,8 +96,9 @@ describe("App", () => {
     expect(screen.getByText("1 stop is not in our guides")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Planning progress" })).toBeNull();
     expect(screen.getByText("Plan ready")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Your route" })).toBeNull();
-    expect(screen.queryByRole("region", { name: /Map for/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your route" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Map for day 1" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Places for day 1" })).toBeTruthy();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 
@@ -207,11 +208,9 @@ describe("App", () => {
     await fillAndSubmit();
     await screen.findByRole("heading", { name: "Amber Fort" });
 
-    // Open Edit trip drawer and submit a second planning request
-    const editButton = screen.getByRole("button", { name: "Edit trip" });
-    fireEvent.click(editButton);
-    const dialog = await screen.findByRole("dialog", { name: "Edit trip" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Plan my trip" }));
+    // The form stays visible in the first column; change the budget and update
+    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Update plan" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The planning model is temporarily unavailable. Please retry.");
     // The previous plan's stop is still visible
@@ -262,36 +261,22 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
-  it("collapses the form into a slim trip bar, traps drawer focus, supports Update plan, and resets on New trip", async () => {
+  it("keeps the form visible beside the plan and map after planning", async () => {
     streamPlan.mockImplementation(async (_request, onEvent) => onEvent({ type: "result", data: result }));
     render(<App />);
     await fillAndSubmit();
-    const tripBar = await screen.findByRole("region", { name: "Current trip summary" });
-    expect(tripBar.textContent).toContain("Jaipur");
-    expect(tripBar.textContent).toContain("3 days");
-    expect(tripBar.textContent).toContain("₹10,000");
+    await screen.findByRole("heading", { name: "Amber Fort" });
 
-    const editBtn = within(tripBar).getByRole("button", { name: "Edit trip" });
-    editBtn.focus();
-    fireEvent.click(editBtn);
+    // The form column stays visible after planning, next to plan and map
+    expect(screen.getByRole("heading", { name: "Plan your trip" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your route" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Places for day 1" })).toBeTruthy();
 
-    const drawer = await screen.findByRole("dialog", { name: "Edit trip" });
-    const closeBtn = within(drawer).getByRole("button", { name: "Close trip editor" });
-    expect(document.activeElement).toBe(closeBtn);
-
-    fireEvent.keyDown(drawer, { key: "Tab", shiftKey: true });
-    expect(drawer.contains(document.activeElement)).toBe(true);
-
-    fireEvent.change(within(drawer).getByLabelText("Budget (INR)"), { target: { value: "12000" } });
-    const updateBtn = await within(drawer).findByRole("button", { name: "Update plan" });
-    fireEvent.click(updateBtn);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit trip" })).toBeNull());
-    expect(streamPlan).toHaveBeenCalledTimes(2);
+    // Updating the plan still works from the visible form
+    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Update plan" }));
+    await waitFor(() => expect(streamPlan).toHaveBeenCalledTimes(2));
     expect(streamPlan.mock.calls[1][0].budget).toBe(12000);
-
-    fireEvent.click(screen.getByRole("button", { name: "New trip" }));
-    expect(await screen.findByRole("heading", { name: "Plan your trip" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Current trip summary" })).toBeNull();
   });
 
   it("shows the Ask the guide panel under the plan after a result arrives", async () => {

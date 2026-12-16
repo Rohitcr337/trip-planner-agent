@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import ItineraryTimeline from "../components/ItineraryTimeline.jsx";
 import SourceBadge from "../components/SourceBadge.jsx";
@@ -46,7 +46,6 @@ describe("ItineraryTimeline", () => {
       { ...draft.days[0], day: 2, weather: { date: "2026-12-02", temp_max_c: 30, temp_min_c: 22, precip_mm: 0, rainy: false }, weather_note: "Dry, 22 to 30 C" },
     ] };
     render(<ItineraryTimeline draft={weatherDraft} status="complete" />);
-    fireEvent.click(screen.getByRole("button", { name: "All days" }));
     const rainy = screen.getByRole("group", { name: "Weather for day 1" });
     expect(within(rainy).getByLabelText("Rain likely")).toBeTruthy();
     expect(within(rainy).getByLabelText("Temperature 24 to 31 degrees Celsius")).toBeTruthy();
@@ -117,23 +116,21 @@ describe("ItineraryTimeline", () => {
     rerender(<ItineraryTimeline draft={{ ...shortDay, days: [{ ...shortDay.days[0], stops: [...shortDay.days[0].stops, { ...stop, name: "Night Market", time_slot: "evening" }] }] }} status="complete" />);
     expect(screen.queryByText("Evening: free time")).toBeNull();
   });
-  it("switches to all days, defaults to compact, expands cards, and shows day load", () => {
+  it("lists every day with stop counts and full card content", () => {
     const twoDays = { ...draft, days: [draft.days[0], { ...draft.days[0], day: 2 }] };
     render(<ItineraryTimeline draft={twoDays} status="complete" />);
-    expect(screen.getByText("2 stops, 3h 0m")).toBeTruthy();
-    expect(screen.getByText("Light day")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "All days" }));
-    expect(screen.getByRole("button", { name: "Compact" }).getAttribute("aria-pressed")).toBe("true");
-    const card = screen.getAllByRole("article", { name: "Amber Fort" })[0];
-    expect(within(card).queryByText("Check opening times.")).toBeNull();
-    const chevron = within(card).getByRole("button", { name: "Expand Amber Fort" });
-    expect(chevron.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(chevron);
-    expect(within(card).getByText("Check opening times.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
-    expect(screen.getAllByText("Check opening times.").length).toBeGreaterThan(0);
-    expect(window.localStorage.getItem("cairn_timeline_view")).toBe("all");
-    expect(window.localStorage.getItem("cairn_timeline_density")).toBe("compact");
+    expect(screen.getAllByText("2 stops, 3h 0m")).toHaveLength(2);
+    expect(screen.queryByText("Light day")).toBeNull();
+    expect(screen.queryByRole("button", { name: "By day" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All days" })).toBeNull();
+    const cards = screen.getAllByRole("article", { name: "Amber Fort" });
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(within(card).getByText("Check opening times.")).toBeTruthy();
+      expect(within(card).queryByRole("button", { name: /Expand|Collapse/ })).toBeNull();
+    }
+    expect(window.localStorage.getItem("cairn_timeline_view")).toBeNull();
+    expect(window.localStorage.getItem("cairn_timeline_density")).toBeNull();
   });
 });
 

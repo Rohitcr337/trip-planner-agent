@@ -1,24 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { fetchOptions, streamPlan } from "./api.js";
-import { draftHasCoordinates } from "./format.js";
 import AuthProvider, { useAuth } from "./components/AuthProvider.jsx";
 import Header from "./components/Header.jsx";
 import Footer from "./components/Footer.jsx";
 import NotFound from "./components/NotFound.jsx";
 import TripForm from "./components/TripForm.jsx";
-import TripBar from "./components/TripBar.jsx";
-import TripDrawer from "./components/TripDrawer.jsx";
 import ErrorAlert from "./components/ErrorAlert.jsx";
 import ProgressSteps from "./components/ProgressSteps.jsx";
 import ItineraryTimeline from "./components/ItineraryTimeline.jsx";
 import MapView from "./components/MapView.jsx";
 import PlanSummary from "./components/PlanSummary.jsx";
-import ColumnLayout from "./components/ColumnLayout.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
 import EntryScreen from "./components/EntryScreen.jsx";
 import AskGuidePanel from "./components/AskGuidePanel.jsx";
-import { applyResize, clampFractions, defaultFractions, fractionsForColumns, LAYOUT_COLUMNS, LAYOUT_FOCUS, MIN_COLUMN_WIDTHS, readLayout, writeLayout } from "./layout.js";
 
 export const ENTRY_STORAGE_KEY = "cairn_entry_seen";
 export const PREVIEW_NOTICE_STORAGE_KEY = "cairn_preview_notice_dismissed";
@@ -80,14 +75,9 @@ function Planner() {
   const [swapCount, setSwapCount] = useState(0);
   const [askGuideEnabled, setAskGuideEnabled] = useState(true);
   const [selectedDay, setSelectedDay] = useState(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [readyChipVisible, setReadyChipVisible] = useState(false);
-  const [formResetCount, setFormResetCount] = useState(0);
-  const [layout, setLayout] = useState(() => readLayout() || { mode: LAYOUT_FOCUS, widths: {} });
-  const [availableWidth, setAvailableWidth] = useState(0);
+  const [destinations, setDestinations] = useState([]);
   const controllerRef = useRef(null);
-  const editButtonRef = useRef(null);
-  const columnsRef = useRef(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
   useEffect(() => { setSelectedDay(null); }, [plan.result]);
@@ -131,24 +121,12 @@ function Planner() {
   };
 
   const handleFormRequestChange = useCallback((request) => setFormRequest(request), []);
-  const handleOptionsChange = useCallback((options) => setAskGuideEnabled(options?.ask_guide_enabled !== false), []);
+  const handleOptionsChange = useCallback((options) => {
+    setAskGuideEnabled(options?.ask_guide_enabled !== false);
+    setDestinations(Array.isArray(options?.destinations) ? options.destinations : []);
+  }, []);
   const hasPlan = Boolean(plan.result);
   const hasFormChanges = Boolean(plan.result && (!formRequest || requestKey(formRequest) !== requestKey(plan.request)));
-  const hasCoordinates = draftHasCoordinates(plan.result?.draft);
-
-  useEffect(() => {
-    const node = columnsRef.current;
-    if (!node || typeof ResizeObserver === "undefined") {
-      setAvailableWidth(node?.clientWidth || 0);
-      return undefined;
-    }
-    const observer = new ResizeObserver((entries) => {
-      setAvailableWidth(entries[0]?.contentRect.width || node.clientWidth || 0);
-    });
-    observer.observe(node);
-    setAvailableWidth(node.clientWidth || 0);
-    return () => observer.disconnect();
-  }, [hasPlan]);
 
   const replanWithAvoid = (nextAvoid) => {
     if (!plan.request || swapCount >= 10 && nextAvoid.length > avoid.length) return;
@@ -166,94 +144,50 @@ function Planner() {
   const clearAvoid = () => replanWithAvoid([]);
   const updatePlan = (overrideRequest = formRequest) => {
     if (!overrideRequest) return;
-    setDrawerOpen(false);
     startPlan(overrideRequest, avoid);
   };
 
-  const startNewTrip = () => {
-    controllerRef.current?.abort();
-    setDrawerOpen(false);
-    setReadyChipVisible(false);
-    setPlan({ status: "idle", request: null, steps: [], result: null, message: "", error: null });
-    setFormRequest(null);
-    setAvoid([]);
-    setSwapCount(0);
-    setSelectedDay(null);
-    setFormResetCount((count) => count + 1);
-  };
+  const destinationName = (plan.request?.destination || plan.result?.draft?.city || "").toLowerCase();
+  const destinationCenter = destinations.find((item) => item?.name?.toLowerCase() === destinationName) || null;
+  const mapCenter = plan.result?.city_center
+    || (destinationCenter ? { lat: destinationCenter.lat, lon: destinationCenter.lon } : null);
 
-  const layoutWidth = availableWidth || 1200;
-  const layoutMode = layout.mode === LAYOUT_COLUMNS ? LAYOUT_COLUMNS : LAYOUT_FOCUS;
-  const columnKeys = !hasPlan ? [] : layoutMode === LAYOUT_COLUMNS
-    ? (hasCoordinates ? ["form", "plan", "map"] : ["form", "plan"])
-    : (hasCoordinates ? ["plan", "map"] : ["plan"]);
-  const minimumWidths = columnKeys.map((key) => MIN_COLUMN_WIDTHS[key]);
-  const storedFractions = layout.widths?.[layoutMode];
-  const fractions = columnKeys.length > 1
-    ? clampFractions(fractionsForColumns(columnKeys.map((key) => ({ key, mode: layoutMode })), storedFractions), layoutWidth, minimumWidths)
-    : [1];
-  const editorForm = (
+  const tripForm = (
     <TripForm
       initialRequest={formRequest || plan.request}
       hasFormChanges={hasFormChanges}
       onUpdatePlan={(request) => updatePlan(request)}
-      onSubmit={(request) => {
-        setDrawerOpen(false);
-        startPlan(request, avoid);
-      }}
+      onSubmit={(request) => startPlan(request, avoid)}
       onRequestChange={handleFormRequestChange}
       onAvoidChange={setAvoid}
       onOptionsChange={handleOptionsChange}
       planning={plan.status === "planning"}
     />
   );
-  const columnContent = {
-    form: editorForm,
-    plan: (
-      <div className="min-w-0 space-y-8">
-        {plan.result && <PlanSummary request={plan.request || {}} result={plan.result} formChanged={hasFormChanges} />}
-        {plan.result && <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} status={plan.status} onSwap={plan.result ? swapStop : undefined} selectedDay={selectedDay} onSelectDay={setSelectedDay} paceTargetMinutes={plan.request?.style === "packed" ? 660 : 420} />}
-        {askGuideEnabled && plan.result && <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />}
-      </div>
-    ),
-    map: plan.result ? <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={plan.result.city_center} selectedDay={selectedDay} /> : null,
-  };
-  const activeColumns = columnKeys.map((key, index) => ({
-    key,
-    minWidth: minimumWidths[index],
-    className: key === "form" ? "hidden xl:block" : "",
-    dividerAfterXlOnly: key === "form",
-    content: columnContent[key],
-  }));
-  const handleColumnResize = (index, deltaPx, base) => {
-    const next = applyResize(base || fractions, index, deltaPx, layoutWidth, minimumWidths);
-    const widths = { ...(layout.widths || {}), [layoutMode]: next };
-    setLayout({ mode: layoutMode, widths });
-    writeLayout({ mode: layoutMode, widths });
-  };
-  const changeLayoutMode = (mode) => {
-    setLayout((current) => {
-      const widths = { ...(current.widths || {}), [mode]: current.widths?.[mode] || defaultFractions(mode, mode === LAYOUT_COLUMNS ? 3 : 2) };
-      const next = { mode, widths };
-      writeLayout(next);
-      return next;
-    });
-  };
-  const resetLayout = () => {
-    const next = { mode: LAYOUT_FOCUS, widths: {} };
-    setLayout(next);
-    writeLayout(next);
-  };
-  const layoutControls = hasPlan ? (
-    <div role="group" aria-label="Layout" className="hidden items-center gap-1 rounded-control border border-border-strong bg-surface p-1 xl:flex">
-      <button type="button" aria-pressed={layoutMode === LAYOUT_FOCUS} onClick={() => changeLayoutMode(LAYOUT_FOCUS)} className={`min-h-11 rounded-control px-3 text-caption font-semibold ${layoutMode === LAYOUT_FOCUS ? "bg-primary-soft text-primary" : "text-text-muted hover:text-text"}`}>Focus</button>
-      <button type="button" aria-pressed={layoutMode === LAYOUT_COLUMNS} onClick={() => changeLayoutMode(LAYOUT_COLUMNS)} className={`min-h-11 rounded-control px-3 text-caption font-semibold ${layoutMode === LAYOUT_COLUMNS ? "bg-primary-soft text-primary" : "text-text-muted hover:text-text"}`}>Three columns</button>
-      <button type="button" onClick={resetLayout} className="min-h-11 rounded-control px-3 text-caption font-semibold text-text-muted hover:text-text">Reset layout</button>
+  const planColumn = (
+    <div className="min-w-0 space-y-8">
+      {plan.result && <PlanSummary request={plan.request || {}} result={plan.result} formChanged={hasFormChanges} />}
+      {plan.result && <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} status={plan.status} onSwap={plan.result ? swapStop : undefined} selectedDay={selectedDay} onSelectDay={setSelectedDay} />}
+      {askGuideEnabled && plan.result && <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />}
     </div>
+  );
+  const formColumn = (
+    <section
+      aria-labelledby="form-heading"
+      className="no-print rounded-card bg-surface p-4 shadow-1 sm:p-6"
+    >
+      <h2 id="form-heading" className="text-h3 text-text">
+        Plan your trip
+      </h2>
+      {tripForm}
+    </section>
+  );
+  const mapColumn = plan.result ? (
+    <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={mapCenter} selectedDay={selectedDay} />
   ) : null;
 
   const resultsContent = (
-    <section aria-labelledby={hasPlan ? "results-heading" : undefined} aria-label={hasPlan ? undefined : "Itinerary results"} className="min-w-0">
+    <section aria-label={hasPlan ? "Trip results" : "Itinerary results"} className="min-w-0">
       <p aria-live="polite" aria-atomic="true" className="sr-only">
         {plan.status === "complete" ? "Planning finished. Your itinerary is below." : ""}
       </p>
@@ -288,11 +222,6 @@ function Planner() {
             <p className="text-small text-text-muted">Re-planning builds a new plan that avoids these places.</p>
           </section>
         )}
-        {hasFormChanges && !drawerOpen && (
-          <button type="button" onClick={() => updatePlan()} className="no-print min-h-11 rounded-control bg-primary px-4 text-small font-semibold text-on-primary hover:bg-primary-hover">
-            Update plan
-          </button>
-        )}
         {(plan.status === "planning" || plan.status === "error") && (
           <ProgressSteps steps={plan.steps} status={plan.status} message={plan.message} />
         )}
@@ -305,8 +234,10 @@ function Planner() {
         )}
         <div aria-busy={plan.status === "planning"} className={plan.status === "planning" && plan.result ? "opacity-60 transition-opacity" : ""}>
           {hasPlan ? (
-            <div ref={columnsRef} className="mt-8">
-              <ColumnLayout columns={activeColumns} fractions={fractions} minimumWidths={minimumWidths} availableWidth={layoutWidth} onResize={handleColumnResize} />
+            <div className="planner-columns mt-8">
+              <div className="planner-column min-w-0 min-[1120px]:sticky min-[1120px]:top-6 min-[1120px]:self-start" style={{ "--column-fraction": 0.24, "--column-min": "280px" }}>{formColumn}</div>
+              <div className="planner-column min-w-0" style={{ "--column-fraction": 0.44, "--column-min": "440px" }}>{planColumn}</div>
+              <div className="planner-column min-w-0 min-[1120px]:sticky min-[1120px]:top-6 min-[1120px]:self-start" style={{ "--column-fraction": 0.32, "--column-min": "320px" }}>{mapColumn}</div>
             </div>
           ) : plan.status === "planning" ? (
             <ItineraryTimeline draft={null} status={plan.status} unresolved={[]} />
@@ -335,35 +266,7 @@ function Planner() {
         </section>
       )}
 
-      {hasPlan ? (
-        <div className="space-y-6">
-          <TripBar
-            request={plan.request || {}}
-            draft={plan.result?.draft}
-            avoid={avoid}
-            onEdit={() => setDrawerOpen(true)}
-            onNewTrip={startNewTrip}
-            editButtonRef={editButtonRef}
-            extraActions={layoutControls}
-          />
-          {resultsContent}
-          <TripDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Edit trip">
-            <TripForm
-              initialRequest={formRequest || plan.request}
-              hasFormChanges={hasFormChanges}
-              onUpdatePlan={(req) => updatePlan(req)}
-              onSubmit={(request) => {
-                setDrawerOpen(false);
-                startPlan(request, avoid);
-              }}
-              onRequestChange={handleFormRequestChange}
-              onAvoidChange={setAvoid}
-              onOptionsChange={handleOptionsChange}
-              planning={plan.status === "planning"}
-            />
-          </TripDrawer>
-        </div>
-      ) : (
+      {hasPlan ? resultsContent : (
         <div className="grid gap-8 lg:grid-cols-[var(--container-form)_minmax(0,1fr)] lg:gap-12">
           <section
             aria-labelledby="form-heading"
@@ -372,14 +275,7 @@ function Planner() {
             <h2 id="form-heading" className="text-h3 text-text">
               Plan your trip
             </h2>
-            <TripForm
-              key={formResetCount}
-              onSubmit={(request) => startPlan(request, avoid)}
-              onRequestChange={handleFormRequestChange}
-              onAvoidChange={setAvoid}
-              onOptionsChange={handleOptionsChange}
-              planning={plan.status === "planning"}
-            />
+            {tripForm}
           </section>
 
           {resultsContent}
@@ -453,7 +349,7 @@ function AppShell() {
     <div className="flex min-h-screen flex-col bg-bg text-text">
       <Header onSwitchAccount={switchAccount} showSignIn={!showEntry} />
       {((homeRoute && !showEntry) || tripMatch) && <PreviewNotice />}
-      <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6">
+      <main className="mx-auto w-full max-w-content flex-1 px-4 pb-16 sm:px-6 xl:max-w-wide">
         {showEntry ? (
           <EntryScreen
             onContinueGuest={continueAsGuest}

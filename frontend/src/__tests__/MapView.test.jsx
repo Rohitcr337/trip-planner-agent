@@ -77,12 +77,14 @@ describe("MapView", () => {
   it.each([
     { lat: null, lon: 75 }, { lat: 26, lon: undefined },
     { lat: "26", lon: 75 }, { lat: 91, lon: 75 }, { lat: 26, lon: 181 },
-  ])("hides the map card when stops have invalid or missing coordinates %j", (point) => {
+  ])("still shows the map card centred on the city when stops have invalid or missing coordinates %j", (point) => {
     render(<MapView draft={{ city: "Goa", days: [{ day: 1, stops: [{ name: "Market", ...point }] }] }} cityCenter={center} selectedDay={1} />);
+    expect(screen.getByRole("heading", { name: "Your route" })).toBeTruthy();
     expect(screen.queryByTitle(/stop 1:/)).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Your route" })).toBeNull();
-    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.getByRole("list", { name: "Places for day 1" }).textContent).toContain("Market");
+    expect(screen.queryByTestId("route")).toBeNull();
     expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.setView).toHaveBeenCalledWith([center.lat, center.lon], 12);
   });
 
   it("uses the direct OpenStreetMap tile URL, shows attribution, and retries by remounting the tile layer", () => {
@@ -99,7 +101,7 @@ describe("MapView", () => {
     expect(screen.getByText("Simulate tile error")).not.toBe(firstLayer);
 
     rerender(<MapView draft={null} cityCenter={center} selectedDay={null} />);
-    expect(screen.queryByRole("region")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Your route" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your route" })).toBeTruthy();
+    expect(screen.getByText("No stops were included for this day.")).toBeTruthy();
   });
 });

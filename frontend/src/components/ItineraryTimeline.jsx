@@ -1,10 +1,8 @@
-import { useEffect, useState } from "react";
-import { CalendarDays, ChevronDown, CloudRain, ExternalLink, Info, MapPin, Repeat, Sun, Thermometer, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, CloudRain, ExternalLink, Info, MapPin, Repeat, Sun, Thermometer, TriangleAlert } from "lucide-react";
 import { formatDate, formatInr, formatStopCost, guideQuote, plainLanguage, visibleArea, visibleStopNote } from "../format.js";
 
 const SLOTS = { morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
-const VIEW_KEY = "cairn_timeline_view";
-const DENSITY_KEY = "cairn_timeline_density";
 const formatTimeSlot = (slot) => SLOTS[slot] || slot || "Any time";
 
 function formatDuration(minutes) {
@@ -69,16 +67,13 @@ function StopGuide({ stop }) {
   );
 }
 
-function StopCard({ stop, index, swapping, onSwap, destination, defaultOpen = true }) {
-  const [open, setOpen] = useState(defaultOpen);
-  useEffect(() => setOpen(defaultOpen), [defaultOpen]);
+function StopCard({ stop, index, swapping, onSwap, destination }) {
   const area = visibleArea(stop.area, destination);
   const note = visibleStopNote(stop.notes);
-  const unsupported = stop.unverified === true || !(stop.sources || []).length;
   return (
     <article aria-label={stop.name} className="animate-enter flex h-full flex-col rounded-card bg-surface p-4 shadow-1 motion-reduce:animate-fade sm:p-6">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-caption font-semibold uppercase tracking-wide text-text-muted">{formatTimeSlot(stop.time_slot)}</p>
           <h4 className="mt-1 break-words text-h3">{stop.name}</h4>
           {area && <p className="mt-1 break-words text-small text-text-muted">{area}</p>}
@@ -87,9 +82,6 @@ function StopCard({ stop, index, swapping, onSwap, destination, defaultOpen = tr
           <p className="tabular-nums">{formatDuration(stop.duration_minutes)}</p>
           <p className="tabular-nums text-text-muted">{formatStopCost(stop.est_cost_inr)}</p>
         </div>
-        <button type="button" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${stop.name}`} onClick={() => setOpen((value) => !value)} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface text-text hover:bg-surface-muted">
-          <ChevronDown aria-hidden="true" className={`size-5 transition-transform ${open ? "rotate-180" : ""}`} />
-        </button>
       </div>
 
       {stop.reasons?.length > 0 && (
@@ -97,38 +89,22 @@ function StopCard({ stop, index, swapping, onSwap, destination, defaultOpen = tr
           {stop.reasons.map((reason) => <span key={reason} className="rounded-pill bg-primary-soft px-3 py-1 text-caption text-primary">{reason}</span>)}
         </div>
       )}
-      {unsupported && !open && (
-        <p className="mt-3 flex items-start gap-2 rounded-control bg-warning-soft p-3 text-small text-warning">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          Not in our guides: double-check this one.
-        </p>
-      )}
-      {open && (
-        <>
-          <StopGuide stop={stop} />
-          {note && <p className="mt-4 text-small text-text-muted">{plainLanguage(note)}</p>}
-          {onSwap && (
-            <button type="button" disabled={swapping} onClick={() => onSwap(stop.name)} aria-label={`Swap ${stop.name} for another place`} className="mt-5 inline-flex min-h-11 items-center gap-2 self-start rounded-control border border-border-strong bg-surface px-4 text-small font-semibold text-text hover:bg-surface-muted disabled:cursor-wait disabled:opacity-60">
-              <Repeat aria-hidden="true" className="size-4" />Swap
-            </button>
-          )}
-        </>
+
+      <StopGuide stop={stop} />
+      {note && <p className="mt-4 text-small text-text-muted">{plainLanguage(note)}</p>}
+
+      {onSwap && (
+        <button type="button" disabled={swapping} onClick={() => onSwap(stop.name)} aria-label={`Swap ${stop.name} for another place`} className="mt-5 inline-flex min-h-11 items-center gap-2 self-start rounded-control border border-border-strong bg-surface px-4 text-small font-semibold text-text hover:bg-surface-muted disabled:cursor-wait disabled:opacity-60">
+          <Repeat aria-hidden="true" className="size-4" />Swap
+        </button>
       )}
     </article>
   );
 }
 
-function dayLoad(activeMinutes, targetMinutes) {
-  const target = Number.isFinite(targetMinutes) && targetMinutes > 0 ? targetMinutes : 420;
-  const ratio = activeMinutes / target;
-  const label = ratio < 0.6 ? "Light day" : ratio > 1.2 ? "Full day" : "Balanced";
-  return { label, percent: Math.min(100, Math.round(ratio * 100)) };
-}
-
-function DaySection({ day, swapping, onSwap, destination, defaultOpen = true, paceTargetMinutes = 420 }) {
+function DaySection({ day, swapping, onSwap, destination }) {
   const stops = day.stops || [];
   const activeMinutes = stops.reduce((total, stop) => total + (Number(stop.duration_minutes) || 0), 0);
-  const load = dayLoad(activeMinutes, paceTargetMinutes);
   return (
     <section id={`day-${day.day}`} aria-labelledby={`day-${day.day}-heading`} className="scroll-mt-24">
       <div className="flex min-h-14 flex-wrap items-baseline gap-x-4 gap-y-2">
@@ -137,10 +113,6 @@ function DaySection({ day, swapping, onSwap, destination, defaultOpen = true, pa
         </h3>
         {day.date && <p className="flex items-center gap-1.5 text-small text-text-muted"><CalendarDays aria-hidden="true" className="size-4" />{formatDate(day.date)}</p>}
         <p className="text-small text-text-muted">{stops.length} {stops.length === 1 ? "stop" : "stops"}, {formatDuration(activeMinutes)}</p>
-        <span className="inline-flex items-center gap-2 text-caption font-semibold text-text-muted" aria-label={`${load.label}, ${load.percent}% of pace target`}>
-          {load.label}
-          <span aria-hidden="true" className="h-1.5 w-20 overflow-hidden rounded-pill bg-surface-muted"><span className="block h-full rounded-pill bg-primary" style={{ width: `${load.percent}%` }} /></span>
-        </span>
       </div>
       {day.weather && (
         <div role="group" aria-label={`Weather for day ${day.day}`} className="mt-3 rounded-control bg-surface p-4">
@@ -155,7 +127,7 @@ function DaySection({ day, swapping, onSwap, destination, defaultOpen = true, pa
             {stops.map((stop, index) => (
               <li key={`${day.day}-${index}`} className="relative">
                 <span aria-label={`Stop ${index + 1}`} className="absolute -left-[2.15rem] top-5 inline-flex size-7 items-center justify-center rounded-pill bg-primary text-caption font-semibold text-on-primary sm:-left-[2.4rem]">{index + 1}</span>
-                <StopCard stop={stop} index={index} swapping={swapping} onSwap={onSwap} destination={destination} defaultOpen={defaultOpen} />
+                <StopCard stop={stop} index={index} swapping={swapping} onSwap={onSwap} destination={destination} />
               </li>
             ))}
           </ol>
@@ -170,53 +142,9 @@ function DaySection({ day, swapping, onSwap, destination, defaultOpen = true, pa
   );
 }
 
-function readChoice(key, fallback) {
-  try {
-    const value = window.localStorage.getItem(key);
-    return value || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeChoice(key, value) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Timeline preferences are optional when storage is unavailable.
-  }
-}
-
-function TimelineControls({ view, density, expandedAll, daysCount, onView, onDensity, onExpandAll, onCollapseAll }) {
-  const button = (active) => `inline-flex min-h-11 items-center rounded-control border px-3 text-caption font-semibold ${active ? "border-primary bg-primary-soft text-primary" : "border-border-strong bg-surface text-text hover:bg-surface-muted"}`;
-  return (
-    <div className="mb-6 flex flex-wrap items-center gap-2" aria-label="Timeline view controls">
-      {daysCount > 1 && (
-        <div role="group" aria-label="Day view" className="flex flex-wrap gap-1">
-          <button type="button" aria-pressed={view === "day"} onClick={() => onView("day")} className={button(view === "day")}>By day</button>
-          <button type="button" aria-pressed={view === "all"} onClick={() => onView("all")} className={button(view === "all")}>All days</button>
-        </div>
-      )}
-      <div role="group" aria-label="Density" className="flex flex-wrap gap-1">
-        <button type="button" aria-pressed={density === "comfortable"} onClick={() => onDensity("comfortable")} className={button(density === "comfortable")}>Comfortable</button>
-        <button type="button" aria-pressed={density === "compact"} onClick={() => onDensity("compact")} className={button(density === "compact")}>Compact</button>
-      </div>
-      <button type="button" onClick={expandedAll ? onCollapseAll : onExpandAll} className="inline-flex min-h-11 items-center rounded-control border border-border-strong bg-surface px-3 text-caption font-semibold text-text hover:bg-surface-muted">
-        {expandedAll ? "Collapse all" : "Expand all"}
-      </button>
-    </div>
-  );
-}
-
-export default function ItineraryTimeline({ draft, status = "idle", unresolved = [], costsAreEstimates = false, onSwap, swapping = false, selectedDay, onSelectDay, paceTargetMinutes = 420 }) {
+export default function ItineraryTimeline({ draft, status = "idle", unresolved = [], costsAreEstimates = false, onSwap, swapping = false, selectedDay, onSelectDay }) {
   const [internalDay, setInternalDay] = useState(draft?.days?.[0]?.day);
-  const [view, setView] = useState(() => readChoice(VIEW_KEY, "day"));
-  const [density, setDensity] = useState(() => readChoice(DENSITY_KEY, ""));
-  const [expandedAll, setExpandedAll] = useState(false);
   const activeDay = selectedDay ?? internalDay ?? draft?.days?.[0]?.day;
-  const defaultDensity = view === "all" ? "compact" : "comfortable";
-  const resolvedDensity = density === "compact" || density === "comfortable" ? density : defaultDensity;
-  const defaultOpen = expandedAll || resolvedDensity === "comfortable";
 
   if (!draft) {
     if (status === "planning") {
@@ -249,39 +177,14 @@ export default function ItineraryTimeline({ draft, status = "idle", unresolved =
   }
   if (!draft.days?.length) return <p role="status" className="rounded-card bg-surface p-6 text-small text-text-muted">No itinerary was drafted</p>;
 
-  const chooseView = (next) => {
-    setView(next);
-    writeChoice(VIEW_KEY, next);
-    if (density !== "compact" && density !== "comfortable") {
-      const nextDensity = next === "all" ? "compact" : "comfortable";
-      setDensity(nextDensity);
-      writeChoice(DENSITY_KEY, nextDensity);
-    }
-  };
-  const chooseDensity = (next) => {
-    setDensity(next);
-    writeChoice(DENSITY_KEY, next);
-  };
   const scrollToDay = (day) => {
     setInternalDay(day.day);
     onSelectDay?.(day.day);
     document.getElementById(`day-${day.day}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   };
-  const currentDay = draft.days.find((day) => day.day === activeDay) ?? draft.days[0];
-
   return (
     <div>
-      <TimelineControls
-        view={view}
-        density={resolvedDensity}
-        expandedAll={expandedAll}
-        daysCount={draft.days.length}
-        onView={chooseView}
-        onDensity={chooseDensity}
-        onExpandAll={() => setExpandedAll(true)}
-        onCollapseAll={() => setExpandedAll(false)}
-      />
-      {view === "day" && draft.days.length > 1 && (
+      {draft.days.length > 1 && (
         <nav aria-label="Trip days" className="sticky top-0 z-10 -mx-4 mb-6 border-b border-border bg-bg/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
           <div className="flex flex-wrap gap-2">
             {draft.days.map((day) => (
@@ -292,15 +195,9 @@ export default function ItineraryTimeline({ draft, status = "idle", unresolved =
           </div>
         </nav>
       )}
-      {view === "all" ? (
-        <div className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
-          {draft.days.map((day) => <DaySection key={day.day} day={day} swapping={swapping} onSwap={onSwap} destination={draft.city} defaultOpen={defaultOpen} paceTargetMinutes={paceTargetMinutes} />)}
-        </div>
-      ) : (
-        <div className="space-y-12">
-          <DaySection day={currentDay} swapping={swapping} onSwap={onSwap} destination={draft.city} defaultOpen={defaultOpen} paceTargetMinutes={paceTargetMinutes} />
-        </div>
-      )}
+      <div className="space-y-12">
+        {draft.days.map((day) => <DaySection key={day.day} day={day} swapping={swapping} onSwap={onSwap} destination={draft.city} />)}
+      </div>
       <div className="mt-8 flex flex-wrap items-baseline justify-between gap-3 rounded-card bg-surface p-4 shadow-1 sm:p-6">
         <p className="text-h3 tabular-nums">{formatInr(draft.total_est_cost_inr)} <span className="text-small font-normal text-text-muted">estimate</span></p>
         {costsAreEstimates && <p className="text-small text-text-muted">Costs are estimates.</p>}

@@ -47,14 +47,13 @@ export default function MapView({ draft, cityCenter, selectedDay }) {
     ? [points.reduce((sum, point) => sum + point[0], 0) / points.length, points.reduce((sum, point) => sum + point[1], 0) / points.length]
     : [fallbackCenter.lat, fallbackCenter.lon];
   const hasAnyCoordinates = draftHasCoordinates(draft);
-  if (!hasAnyCoordinates) return null;
   const showAllToggle = days.length > 1 && hasAnyCoordinates;
   const regionLabel = showAll ? "Map for all days" : activeDay ? `Map for day ${activeDay.day}` : "Destination map";
   const listDay = activeDay;
   const listStops = listDay?.stops ?? [];
 
   return (
-    <section aria-labelledby="map-heading" className="self-start rounded-card bg-surface p-4 shadow-1 sm:p-6 lg:sticky lg:top-6">
+    <section aria-labelledby="map-heading" className="self-start rounded-card bg-surface p-4 shadow-1 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="rounded-control bg-primary-soft p-2 text-primary"><MapPin aria-hidden="true" className="size-5" /></span>
         <div>
