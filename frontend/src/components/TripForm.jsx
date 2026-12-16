@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import { fetchOptions, parseTripDescription } from "../api.js";
+import { formatDate } from "../format.js";
 import { useAuth } from "./AuthProvider.jsx";
 import ErrorAlert from "./ErrorAlert.jsx";
 import DestinationCombobox from "./DestinationCombobox.jsx";
@@ -95,6 +96,34 @@ export function validateTrip(values, options) {
   };
 }
 
+function addIsoDays(isoDate, deltaDays) {
+  if (!isoDate || !ISO_DATE.test(isoDate)) return "";
+  const parsed = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return "";
+  parsed.setUTCDate(parsed.getUTCDate() + deltaDays);
+  return parsed.toISOString().slice(0, 10);
+}
+
+function valuesFromRequest(request, options) {
+  if (!request) return null;
+  const interests = Array.isArray(request.interests) ? request.interests : [];
+  const selected = interests.filter((item) => (options.interest_suggestions || []).includes(item));
+  const custom = interests.filter((item) => !(options.interest_suggestions || []).includes(item));
+  return {
+    ...initialValues(options),
+    destination: request.destination || "",
+    days: request.days != null ? String(request.days) : initialValues(options).days,
+    budget: request.budget != null ? String(request.budget) : "",
+    interests: selected,
+    otherInterests: custom.join(", "),
+    style: options.styles?.includes(request.style) ? request.style : initialValues(options).style,
+    startDate: request.start_date || "",
+    withChildren: request.with_children === true,
+    diet: request.diet === "vegetarian" ? "vegetarian" : "any",
+    planningMode: request.mode === "multi_agent" && options.multi_agent_available === true ? "multi_agent" : "workflow",
+  };
+}
+
 function initialValues(options) {
   const { min, max } = options.day_range;
   return {
@@ -172,7 +201,16 @@ function DisclosureButton({ open, controls, onClick, children }) {
   );
 }
 
-export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onOptionsChange, planning = false }) {
+export default function TripForm({
+  onSubmit,
+  onRequestChange,
+  onAvoidChange,
+  onOptionsChange,
+  initialRequest = null,
+  hasFormChanges = false,
+  onUpdatePlan,
+  planning = false,
+}) {
   const { user, openSignIn } = useAuth();
   const [load, setLoad] = useState({ status: "loading", options: null, message: "" });
   const [values, setValues] = useState(null);
@@ -185,6 +223,7 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
   const [parseState, setParseState] = useState({ status: "idle", missing: [], message: "" });
   const summaryRef = useRef(null);
   const loadController = useRef(null);
+  const initialRequestRef = useRef(initialRequest);
 
   const loadOptions = useCallback(async () => {
     loadController.current?.abort();
@@ -195,7 +234,8 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
     if (controller.signal.aborted || outcome.aborted) return;
     if (outcome.ok) {
       const stored = readStoredPreferences(outcome.options);
-      setValues((current) => current ?? { ...initialValues(outcome.options), ...(stored || {}) });
+      const seeded = valuesFromRequest(initialRequestRef.current, outcome.options);
+      setValues((current) => current ?? { ...initialValues(outcome.options), ...(stored || {}), ...(seeded || {}) });
       setRememberPrefs(stored !== null);
       setLoad({ status: "ready", options: outcome.options, message: "" });
     } else {
@@ -326,11 +366,22 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
   const budgetHint = "Total per person, in INR, for the whole trip.";
   const otherHint = "Optional. Separate with commas, for example: street art, cycling.";
   const forecastWindow = options.forecast_window;
+  const parsedDays = Math.min(
+    options.day_range.max,
+    Math.max(options.day_range.min, Number.parseInt(values.days, 10) || options.day_range.min),
+  );
+  const rawMaxStart = forecastWindow?.end ? addIsoDays(forecastWindow.end, -(parsedDays - 1)) : "";
+  const maxStartDate = forecastWindow?.start && rawMaxStart && rawMaxStart < forecastWindow.start
+    ? forecastWindow.start
+    : rawMaxStart || forecastWindow?.end;
+  const tripEndDate = values.startDate ? addIsoDays(values.startDate, parsedDays - 1) : "";
   const dateOutsideForecast = Boolean(
     values.startDate && forecastWindow &&
-    (values.startDate < forecastWindow.start || values.startDate > forecastWindow.end)
+    (values.startDate < forecastWindow.start || (tripEndDate && tripEndDate > forecastWindow.end))
   );
-  const dateHint = "Forecast available for the next 16 days.";
+  const dateHint = forecastWindow?.end
+    ? `Forecast covers trips that end by ${formatDate(forecastWindow.end)}${parsedDays > 1 && maxStartDate ? ` (start by ${formatDate(maxStartDate)} for ${parsedDays} days).` : "."}`
+    : "Forecast covers trips that end within the next 16 days.";
   const advancedAvailable = options.multi_agent_available === true;
 
   return (
@@ -431,7 +482,7 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
               id="trip-start-date"
               type="date"
               min={forecastWindow?.start}
-              max={forecastWindow?.end}
+              max={maxStartDate}
               value={values.startDate}
               onChange={(event) => update("startDate", event.target.value)}
               aria-invalid={Boolean(visibleErrors.startDate)}
@@ -669,20 +720,41 @@ export default function TripForm({ onSubmit, onRequestChange, onAvoidChange, onO
           )}
         </div>
 
-        <button
-          type="submit"
-          disabled={planning}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-body font-semibold text-on-primary shadow-1 transition-[background-color,translate] duration-(--duration-press) ease-standard hover:bg-primary-hover active:translate-y-px active:bg-primary-hover disabled:cursor-wait disabled:hover:bg-primary disabled:active:translate-y-0 motion-reduce:active:translate-y-0"
-        >
-          {planning ? (
-            <>
-              <Spinner />
-              Planning...
-            </>
-          ) : (
-            "Plan my trip"
+        <div className="space-y-3">
+          {hasFormChanges && onUpdatePlan && (
+            <button
+              type="button"
+              disabled={planning}
+              onClick={() => {
+                const outcome = validateTrip(values, options);
+                if (outcome.request) {
+                  setShowErrors(false);
+                  onUpdatePlan(outcome.request);
+                } else {
+                  setShowErrors(true);
+                  setAttempt((count) => count + 1);
+                }
+              }}
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-control border border-primary bg-surface px-5 text-body font-semibold text-primary transition-colors duration-(--duration-press) ease-standard hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Update plan
+            </button>
           )}
-        </button>
+          <button
+            type="submit"
+            disabled={planning}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-body font-semibold text-on-primary shadow-1 transition-[background-color,translate] duration-(--duration-press) ease-standard hover:bg-primary-hover active:translate-y-px active:bg-primary-hover disabled:cursor-wait disabled:hover:bg-primary disabled:active:translate-y-0 motion-reduce:active:translate-y-0"
+          >
+            {planning ? (
+              <>
+                <Spinner />
+                Planning...
+              </>
+            ) : (
+              "Plan my trip"
+            )}
+          </button>
+        </div>
       </fieldset>
     </form>
   );

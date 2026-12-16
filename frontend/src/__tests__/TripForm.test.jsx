@@ -135,8 +135,12 @@ describe("TripForm", () => {
     render(<TripForm onSubmit={vi.fn()} />);
     const date = await screen.findByLabelText("Start date");
     expect(date.min).toBe(options.forecast_window.start);
-    expect(date.max).toBe(options.forecast_window.end);
-    expect(screen.getByText("Forecast available for the next 16 days.")).toBeTruthy();
+    expect(date.max).toBe("2026-12-07");
+    expect(screen.getByText(/Forecast covers trips that end by 9 Dec 2026/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Days"), { target: { value: "5" } });
+    expect(date.max).toBe("2026-12-05");
+    fireEvent.change(date, { target: { value: "2026-12-06" } });
+    expect(screen.getByRole("status").textContent).toMatch(/outside the forecast window/i);
   });
 
   it("accepts dates outside either side of the forecast window with a calm warning", async () => {

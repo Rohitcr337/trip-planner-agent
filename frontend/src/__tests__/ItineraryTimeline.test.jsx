@@ -1,11 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import ItineraryTimeline from "../components/ItineraryTimeline.jsx";
 import SourceBadge from "../components/SourceBadge.jsx";
 
 const source = { source_name: "Wikivoyage", source_url: "https://en.wikivoyage.org/wiki/Jaipur", section: "See > Forts" };
 const stop = { name: "Amber Fort", area: "Amer", time_slot: "morning", duration_minutes: 90, est_cost_inr: 500, notes: "Check opening times.", sources: [source], unverified: false };
 const draft = { city: "Jaipur", days: [{ day: 1, date: "2026-12-01", stops: [stop, { ...stop, name: "Guide passage", est_cost_inr: 100, sources: [], unverified: true }], weather_note: "Weather is unavailable." }], total_est_cost_inr: 600, assumptions: ["Stop costs are estimates."] };
+
+beforeEach(() => window.localStorage.clear());
 
 describe("ItineraryTimeline", () => {
   it("renders days, stop details, totals, weather and assumptions", () => {
@@ -37,6 +39,7 @@ describe("ItineraryTimeline", () => {
       { ...draft.days[0], day: 2, weather: { date: "2026-12-02", temp_max_c: 30, temp_min_c: 22, precip_mm: 0, rainy: false }, weather_note: "Dry, 22 to 30 C" },
     ] };
     render(<ItineraryTimeline draft={weatherDraft} status="complete" />);
+    fireEvent.click(screen.getByRole("button", { name: "All days" }));
     const rainy = screen.getByRole("group", { name: "Weather for day 1" });
     expect(within(rainy).getByLabelText("Rain likely")).toBeTruthy();
     expect(within(rainy).getByLabelText("Temperature 24 to 31 degrees Celsius")).toBeTruthy();
@@ -106,6 +109,24 @@ describe("ItineraryTimeline", () => {
     expect(screen.getByText("Evening: free time")).toBeTruthy();
     rerender(<ItineraryTimeline draft={{ ...shortDay, days: [{ ...shortDay.days[0], stops: [...shortDay.days[0].stops, { ...stop, name: "Night Market", time_slot: "evening" }] }] }} status="complete" />);
     expect(screen.queryByText("Evening: free time")).toBeNull();
+  });
+  it("switches to all days, defaults to compact, expands cards, and shows day load", () => {
+    const twoDays = { ...draft, days: [draft.days[0], { ...draft.days[0], day: 2 }] };
+    render(<ItineraryTimeline draft={twoDays} status="complete" />);
+    expect(screen.getByText("2 stops, 3h 0m")).toBeTruthy();
+    expect(screen.getByText("Light day")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All days" }));
+    expect(screen.getByRole("button", { name: "Compact" }).getAttribute("aria-pressed")).toBe("true");
+    const card = screen.getAllByRole("article", { name: "Amber Fort" })[0];
+    expect(within(card).queryByText("Check opening times.")).toBeNull();
+    const chevron = within(card).getByRole("button", { name: "Expand Amber Fort" });
+    expect(chevron.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(chevron);
+    expect(within(card).getByText("Check opening times.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(screen.getAllByText("Check opening times.").length).toBeGreaterThan(0);
+    expect(window.localStorage.getItem("cairn_timeline_view")).toBe("all");
+    expect(window.localStorage.getItem("cairn_timeline_density")).toBe("compact");
   });
 });
 

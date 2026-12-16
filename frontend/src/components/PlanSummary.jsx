@@ -2,6 +2,7 @@ import { CalendarDays, TriangleAlert } from "lucide-react";
 import { formatDate, formatInr, plainLanguage, weatherUnavailableReason } from "../format.js";
 import SavePlanActions from "./SavePlanActions.jsx";
 import ShareMenu from "./ShareMenu.jsx";
+import PreviewChip from "./PreviewChip.jsx";
 
 function label(value) {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
@@ -108,7 +109,10 @@ export default function PlanSummary({ request = {}, result = null, formChanged =
       <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="break-words text-display-phone text-text sm:text-h1">{result?.draft?.city || request.destination || "Your trip"}</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id={readOnly ? undefined : "results-heading"} className="break-words text-display-phone text-text sm:text-h1">{result?.draft?.city || request.destination || "Your trip"}</h2>
+              {result?.demo === true && <PreviewChip />}
+            </div>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-text-muted">
               <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true" />{days.length || request.days || "—"} days</span>
               <span>{dateRange(result?.draft ? { ...request, draft: result.draft } : request)}</span>

@@ -28,7 +28,8 @@ const PLAIN_WORDS = [
 ];
 
 export function plainLanguage(value) {
-  const text = PLAIN_WORDS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), String(value ?? ""));
+  const cleaned = String(value ?? "").replace(/^offline sample;\s*/i, "");
+  const text = PLAIN_WORDS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), cleaned);
   return text.replace(INR_AMOUNT, (_match, amount) => `₹${rupees.format(Number(String(amount).replace(/,/g, "")))}`);
 }
 
@@ -62,6 +63,14 @@ export function weatherUnavailableReason(status) {
   const reason = String(status?.reason || "").trim();
   if (!reason) return "Forecast unavailable.";
   if (/no start date/i.test(reason)) return "Add a start date to include the forecast.";
-  if (/outside (?:the )?forecast window|forecast is unavailable for/i.test(reason)) return "A forecast is not available for those dates.";
+  if (/outside (?:the )?forecast window|forecast is unavailable for/i.test(reason)) return "The forecast only covers the next 16 days, so we could not check the weather for your dates.";
   return `Forecast unavailable: ${reason}`;
+}
+
+export function hasStopCoordinates(stop) {
+  return Number.isFinite(stop?.lat) && Number.isFinite(stop?.lon) && Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180;
+}
+
+export function draftHasCoordinates(draft) {
+  return Boolean((draft?.days || []).some((day) => (day.stops || []).some(hasStopCoordinates)));
 }

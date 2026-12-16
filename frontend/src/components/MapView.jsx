@@ -2,11 +2,7 @@ import { useEffect, useState } from "react";
 import { divIcon } from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import { Info, MapPin } from "lucide-react";
-import { visibleArea } from "../format.js";
-
-function hasCoordinates(stop) {
-  return Number.isFinite(stop?.lat) && Number.isFinite(stop?.lon) && Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180;
-}
+import { draftHasCoordinates, hasStopCoordinates, visibleArea } from "../format.js";
 
 function MapViewport({ points, center }) {
   const map = useMap();
@@ -35,22 +31,23 @@ export default function MapView({ draft, cityCenter, selectedDay }) {
   const activeDay = days.find((item) => item.day === selectedDay) ?? days[0];
   const visibleDays = showAll ? days : activeDay ? [activeDay] : [];
   const visibleStops = visibleDays.flatMap((day) => (day.stops ?? []).map((stop, index) => ({ ...stop, day: day.day, index })));
-  const points = visibleStops.filter(hasCoordinates).map((stop) => [stop.lat, stop.lon]);
+  const points = visibleStops.filter(hasStopCoordinates).map((stop) => [stop.lat, stop.lon]);
   const routes = visibleDays.flatMap((day) => {
     const stops = day.stops ?? [];
     return stops.slice(1).flatMap((stop, offset) => {
       const previous = stops[offset];
-      return hasCoordinates(previous) && hasCoordinates(stop)
+      return hasStopCoordinates(previous) && hasStopCoordinates(stop)
         ? [{ key: `${day.day}-${offset + 1}`, positions: [[previous.lat, previous.lon], [stop.lat, stop.lon]] }]
         : [];
     });
   });
-  const located = days.flatMap((day) => (day.stops ?? []).filter(hasCoordinates));
+  const located = days.flatMap((day) => (day.stops ?? []).filter(hasStopCoordinates));
   const fallbackCenter = cityCenter || located[0] || { lat: 20, lon: 0 };
   const center = points.length
     ? [points.reduce((sum, point) => sum + point[0], 0) / points.length, points.reduce((sum, point) => sum + point[1], 0) / points.length]
     : [fallbackCenter.lat, fallbackCenter.lon];
-  const hasAnyCoordinates = days.some((day) => (day.stops ?? []).some(hasCoordinates));
+  const hasAnyCoordinates = draftHasCoordinates(draft);
+  if (!hasAnyCoordinates) return null;
   const showAllToggle = days.length > 1 && hasAnyCoordinates;
   const regionLabel = showAll ? "Map for all days" : activeDay ? `Map for day ${activeDay.day}` : "Destination map";
   const listDay = activeDay;
@@ -87,7 +84,7 @@ export default function MapView({ draft, cityCenter, selectedDay }) {
           />
           <MapViewport points={points} center={center} />
           {visibleStops.map((stop) => {
-            if (!hasCoordinates(stop)) return null;
+            if (!hasStopCoordinates(stop)) return null;
             const area = visibleArea(stop.area, draft?.city);
             return (
               <Marker

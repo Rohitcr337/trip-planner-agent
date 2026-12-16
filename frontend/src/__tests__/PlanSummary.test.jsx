@@ -46,7 +46,7 @@ describe("PlanSummary heads-up", () => {
     for (const text of [
       "Over budget by ₹2,000",
       "1 stop is not in our guides",
-      "A forecast is not available for those dates.",
+      "The forecast only covers the next 16 days, so we could not check the weather for your dates.",
       "Our guides list few vegetarian-specific places here; check menus before you go.",
       "Day 1, Night market may include meat.",
       "One stop has no guide note.",
@@ -67,6 +67,11 @@ describe("PlanSummary heads-up", () => {
   it("shows Family-friendly once when children are included", () => {
     render(<PlanSummary request={{ ...request, with_children: true }} result={result} readOnly />);
     expect(screen.getAllByText("Family-friendly")).toHaveLength(1);
+  });
+
+  it("shows the preview chip inside the header when demo is true", () => {
+    render(<PlanSummary request={request} result={{ ...result, demo: true }} readOnly />);
+    expect(screen.getByText("Preview · sample data")).toBeTruthy();
   });
 
   it("shows the limited-guide-content line only when the backend marks short days", () => {

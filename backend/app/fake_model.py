@@ -882,7 +882,7 @@ class FakeModel:
                 })
             day_date = (start + timedelta(days=day_number - 1)).isoformat() if start else None
             day_rows.append({"day": day_number, "date": day_date, "stops": stops, "weather_note": None})
-        assumptions = ["Offline sample; stop costs are estimates from the city cost table."]
+        assumptions = ["Stop costs are estimates from the city cost table."]
         if len(items) < target_total:
             assumptions.append("Limited sample content for this destination.")
         return json.dumps({

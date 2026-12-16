@@ -27,16 +27,17 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("MapView", () => {
   it("uses the selected day, hides empty or destination-equal areas, and shows no unavailable note", () => {
-    render(<MapView draft={{ city: "Goa", days: [{ day: 1, stops: [market, local] }] }} cityCenter={center} selectedDay={1} />);
+    render(<MapView draft={{ city: "Goa", days: [{ day: 1, stops: [market, fort, local] }] }} cityCenter={center} selectedDay={1} />);
     expect(screen.getByRole("region", { name: "Map for day 1" })).toBeTruthy();
     const list = screen.getByRole("list", { name: "Places for day 1" });
     expect(list.textContent).toContain("Hawa Mahal");
     expect(list.textContent).toContain("Local Market");
+    expect(list.textContent).toContain("Amber Fort");
     expect(within(list).queryByText("Location unavailable")).toBeNull();
     expect(screen.queryByText("Goa")).toBeNull();
     expect(screen.queryByText(/Map pins appear/)).toBeNull();
     expect(screen.queryByRole("button", { name: "All days" })).toBeNull();
-    expect(map.setView).toHaveBeenCalledWith([center.lat, center.lon], 12);
+    expect(map.setView).toHaveBeenCalledWith([fort.lat, fort.lon], 12);
     expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
@@ -76,9 +77,11 @@ describe("MapView", () => {
   it.each([
     { lat: null, lon: 75 }, { lat: 26, lon: undefined },
     { lat: "26", lon: 75 }, { lat: 91, lon: 75 }, { lat: 26, lon: 181 },
-  ])("never creates a pin from invalid or missing coordinates %j", (point) => {
+  ])("hides the map card when stops have invalid or missing coordinates %j", (point) => {
     render(<MapView draft={{ city: "Goa", days: [{ day: 1, stops: [{ name: "Market", ...point }] }] }} cityCenter={center} selectedDay={1} />);
     expect(screen.queryByTitle(/stop 1:/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your route" })).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
     expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
@@ -96,8 +99,7 @@ describe("MapView", () => {
     expect(screen.getByText("Simulate tile error")).not.toBe(firstLayer);
 
     rerender(<MapView draft={null} cityCenter={center} selectedDay={null} />);
-    expect(screen.getByRole("region", { name: "Destination map" })).toBeTruthy();
-    expect(screen.getByText("No stops were included for this day.")).toBeTruthy();
-    expect(screen.queryByText(/Map pins appear/)).toBeNull();
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your route" })).toBeNull();
   });
 });

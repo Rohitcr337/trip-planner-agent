@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App, { ENTRY_STORAGE_KEY, PREVIEW_NOTICE_STORAGE_KEY } from "../App.jsx";
 import { fetchOptions, streamPlan, askGuide } from "../api.js";
@@ -6,7 +6,9 @@ import { fetchOptions, streamPlan, askGuide } from "../api.js";
 vi.mock("../api.js", () => ({ fetchOptions: vi.fn(), streamPlan: vi.fn(), askGuide: vi.fn() }));
 const options = { cities: ["Jaipur", "Chennai", "Goa"], destinations: [{ name: "Jaipur", lat: 26.9, lon: 75.8 }, { name: "Chennai", lat: 13.1, lon: 80.3 }, { name: "Goa", lat: 15.5, lon: 73.8 }], styles: ["relaxed", "packed"], day_range: { min: 1, max: 7 }, interest_suggestions: ["history", "food"] };
 const draft = { city: "Jaipur", days: [{ day: 1, date: null, weather_note: null, stops: [{ name: "Amber Fort", area: "Amer", time_slot: "morning", duration_minutes: 90, est_cost_inr: 500, notes: "Verify details.", sources: [], unverified: true }] }], total_est_cost_inr: 500, assumptions: [] };
+const locatedDraft = { ...draft, days: [{ ...draft.days[0], stops: [{ ...draft.days[0].stops[0], lat: 26.9855, lon: 75.8513 }] }] };
 const result = { draft, city_center: { lat: 26.9124, lon: 75.7873 }, cost_breakdown: { stops_inr: 500, transport_meals_inr: 1000, stay_inr: 1000, estimate_inr: 2500, budget_inr: 10000, complete: true }, checks: [], revisions: 0, unresolved: [], costs_are_estimates: true, demo: true };
+const locatedResult = { ...result, draft: locatedDraft };
 const swappedResult = { ...result, draft: { ...draft, days: [{ ...draft.days[0], stops: [{ ...draft.days[0].stops[0], name: "City Palace" }] }] } };
 
 beforeEach(() => {
@@ -75,7 +77,7 @@ describe("App", () => {
     expect(streamPlan.mock.calls[1][0]).toEqual(streamPlan.mock.calls[0][0]);
   });
 
-  it("uses the real result fields and shows the preview chip only when demo is true", async () => {
+  it("uses the real result fields, removes duplicate headings, hides finished progress, and skips map when no stop has coordinates", async () => {
     streamPlan.mockImplementation(async (_request, onEvent) => {
       onEvent({ type: "step", data: { name: "intake", message: "Trip details validated.", elapsed_seconds: 0.1 } });
       onEvent({ type: "result", data: result });
@@ -87,13 +89,33 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "Amber Fort" })).toBeTruthy();
     expect(screen.getByText("Costs are estimates.")).toBeTruthy();
     expect(screen.getByText("Fits your budget")).toBeTruthy();
-    expect(screen.getAllByRole("heading", { name: "Jaipur" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("heading", { name: "Jaipur" })).toHaveLength(1);
     expect(screen.getByText(/₹2,500/)).toBeTruthy();
     expect(screen.queryByText("Revisions: 0")).toBeNull();
     expect(screen.queryByRole("button", { name: "Plan details" })).toBeNull();
     expect(screen.getByText("1 stop is not in our guides")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Map for day 1" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Planning progress" })).toBeNull();
+    expect(screen.getByText("Plan ready")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Your route" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Map for/ })).toBeNull();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it("shows the map card when at least one stop has coordinates and hides the Plan ready chip after 3 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      streamPlan.mockImplementationOnce(async (_request, onEvent) => onEvent({ type: "result", data: locatedResult }));
+      render(<App />);
+      await fillAndSubmit();
+      expect(await screen.findByRole("region", { name: "Map for day 1" })).toBeTruthy();
+      expect(screen.getByText("Plan ready")).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3100);
+      });
+      expect(screen.queryByText("Plan ready")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the team-review chip only after a completed team review", async () => {
@@ -130,7 +152,7 @@ describe("App", () => {
     }));
     render(<App />);
     await fillAndSubmit({ startDate: "2026-12-01" });
-    expect(await screen.findByText("A forecast is not available for those dates.")).toBeTruthy();
+    expect(await screen.findByText("The forecast only covers the next 16 days, so we could not check the weather for your dates.")).toBeTruthy();
     const summary = screen.getByRole("region", { name: "Plan summary" });
     expect(summary.textContent).toContain("Heads-up");
   });
@@ -185,8 +207,11 @@ describe("App", () => {
     await fillAndSubmit();
     await screen.findByRole("heading", { name: "Amber Fort" });
 
-    // Submit a second planning request
-    fireEvent.click(screen.getByRole("button", { name: "Plan my trip" }));
+    // Open Edit trip drawer and submit a second planning request
+    const editButton = screen.getByRole("button", { name: "Edit trip" });
+    fireEvent.click(editButton);
+    const dialog = await screen.findByRole("dialog", { name: "Edit trip" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Plan my trip" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The planning model is temporarily unavailable. Please retry.");
     // The previous plan's stop is still visible
@@ -237,12 +262,36 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
-  it("shows update plan when form values change after a result", async () => {
+  it("collapses the form into a slim trip bar, traps drawer focus, supports Update plan, and resets on New trip", async () => {
     streamPlan.mockImplementation(async (_request, onEvent) => onEvent({ type: "result", data: result }));
     render(<App />);
     await fillAndSubmit();
-    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
-    expect(await screen.findByRole("button", { name: "Update plan" })).toBeTruthy();
+    const tripBar = await screen.findByRole("region", { name: "Current trip summary" });
+    expect(tripBar.textContent).toContain("Jaipur");
+    expect(tripBar.textContent).toContain("3 days");
+    expect(tripBar.textContent).toContain("₹10,000");
+
+    const editBtn = within(tripBar).getByRole("button", { name: "Edit trip" });
+    editBtn.focus();
+    fireEvent.click(editBtn);
+
+    const drawer = await screen.findByRole("dialog", { name: "Edit trip" });
+    const closeBtn = within(drawer).getByRole("button", { name: "Close trip editor" });
+    expect(document.activeElement).toBe(closeBtn);
+
+    fireEvent.keyDown(drawer, { key: "Tab", shiftKey: true });
+    expect(drawer.contains(document.activeElement)).toBe(true);
+
+    fireEvent.change(within(drawer).getByLabelText("Budget (INR)"), { target: { value: "12000" } });
+    const updateBtn = await within(drawer).findByRole("button", { name: "Update plan" });
+    fireEvent.click(updateBtn);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit trip" })).toBeNull());
+    expect(streamPlan).toHaveBeenCalledTimes(2);
+    expect(streamPlan.mock.calls[1][0].budget).toBe(12000);
+
+    fireEvent.click(screen.getByRole("button", { name: "New trip" }));
+    expect(await screen.findByRole("heading", { name: "Plan your trip" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Current trip summary" })).toBeNull();
   });
 
   it("shows the Ask the guide panel under the plan after a result arrives", async () => {

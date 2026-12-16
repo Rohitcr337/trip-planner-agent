@@ -174,7 +174,8 @@ describe("approve and save", () => {
     await planTrip();
     fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
     await screen.findByRole("link", { name: "View My trips" });
-    fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit trip" }));
+    fireEvent.change(await screen.findByLabelText("Budget (INR)"), { target: { value: "12000" } });
     expect(await screen.findByText("Update the plan before saving these form changes.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "View My trips" })).toBeNull();
     expect(screen.getByRole("button", { name: "Approve and save" }).disabled).toBe(true);
