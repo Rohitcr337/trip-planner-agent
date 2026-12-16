@@ -1,25 +1,23 @@
-export const LAYOUT_STORAGE_KEY = "cairn_layout";
-export const LAYOUT_FOCUS = "focus";
-export const LAYOUT_COLUMNS = "columns";
-export const LAYOUT_MODES = [LAYOUT_FOCUS, LAYOUT_COLUMNS];
-export const MIN_COLUMN_WIDTHS = { form: 300, plan: 440, map: 340 };
-export const COLUMN_KEYS = ["form", "plan", "map"];
-export const DEFAULT_FRACTIONS = {
-  focus: [0.68, 0.32],
-  columns: [0.24, 0.5, 0.26],
+export const LAYOUT_STORAGE_KEY = "cairn_column_layout";
+export const LAYOUT_PRESETS = {
+  balanced: [0.24, 0.44, 0.32],
+  widePlan: [0.20, 0.54, 0.26],
+  wideMap: [0.22, 0.36, 0.42],
 };
+export const LAYOUT_PRESET_NAMES = {
+  balanced: "Balanced",
+  widePlan: "Wide plan",
+  wideMap: "Wide map",
+};
+export const COLUMN_KEYS = ["form", "plan", "map"];
+export const MIN_COLUMN_WIDTHS = { form: 280, plan: 440, map: 320 };
+export const DIVIDER_WIDTH = 12;
+export const DEFAULT_FRACTIONS = LAYOUT_PRESETS.balanced;
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 
-function validFractions(fractions, length) {
+function validFractions(fractions, length = COLUMN_KEYS.length) {
   return Array.isArray(fractions) && fractions.length === length && fractions.every((value) => Number.isFinite(value) && value > 0);
-}
-
-export function defaultFractions(mode, columnCount) {
-  const defaults = DEFAULT_FRACTIONS[mode] || DEFAULT_FRACTIONS.focus;
-  const base = defaults.slice(0, columnCount);
-  while (base.length < columnCount) base.push(base[base.length - 1] ?? 1);
-  return normaliseFractions(base);
 }
 
 export function normaliseFractions(fractions) {
@@ -28,7 +26,7 @@ export function normaliseFractions(fractions) {
   return fractions.map((value) => value / total);
 }
 
-export function clampFractions(fractions, availableWidth, minimumWidths) {
+export function clampFractions(fractions, availableWidth, minimumWidths = COLUMN_KEYS.map((key) => MIN_COLUMN_WIDTHS[key])) {
   if (!validFractions(fractions, minimumWidths.length) || !Number.isFinite(availableWidth) || availableWidth <= 0) {
     return normaliseFractions(fractions.map((value) => (Number.isFinite(value) && value > 0 ? value : 1)));
   }
@@ -64,18 +62,18 @@ export function clampFractions(fractions, availableWidth, minimumWidths) {
   return px.map((value) => value / (Number.isFinite(total) && total > 0 ? total : availableWidth));
 }
 
-export function applyResize(fractions, index, deltaPx, availableWidth, minimumWidths) {
+export function applyResize(fractions, index, deltaPx, availableWidth, minimumWidths = COLUMN_KEYS.map((key) => MIN_COLUMN_WIDTHS[key])) {
   if (!validFractions(fractions, minimumWidths.length) || index < 0 || index + 1 >= fractions.length) {
     return normaliseFractions(fractions);
   }
   const clamped = clampFractions(fractions, availableWidth, minimumWidths);
   if (!Number.isFinite(availableWidth) || availableWidth <= 0 || !Number.isFinite(deltaPx)) return clamped;
   const px = clamped.map((fraction) => fraction * availableWidth);
-  const pair = px[index] + px[index + 1];
-  const minimumLeft = minimumWidths[index];
-  const minimumRight = minimumWidths[index + 1];
-  const low = minimumLeft - px[index];
-  const high = px[index + 1] - minimumRight;
+  const othersMin = (skip) => sum(minimumWidths.filter((_, column) => column !== skip));
+  const leftCap = availableWidth - othersMin(index);
+  const rightCap = availableWidth - othersMin(index + 1);
+  const low = Math.max(minimumWidths[index] - px[index], px[index + 1] - rightCap);
+  const high = Math.min(leftCap - px[index], px[index + 1] - minimumWidths[index + 1]);
   if (high < low) return clamped;
   const delta = Math.min(Math.max(deltaPx, low), high);
   const next = px.slice();
@@ -85,11 +83,17 @@ export function applyResize(fractions, index, deltaPx, availableWidth, minimumWi
   return next.map((value) => value / (Number.isFinite(total) && total > 0 ? total : availableWidth));
 }
 
-export function fractionsForColumns(columns, stored) {
-  const count = columns.length;
-  const fallback = defaultFractions(columns[0]?.mode || LAYOUT_FOCUS, count);
-  if (!validFractions(stored, count)) return fallback;
-  return stored;
+export function resetPair(fractions, index, defaults = DEFAULT_FRACTIONS) {
+  if (!validFractions(fractions) || index < 0 || index + 1 >= fractions.length || !validFractions(defaults)) {
+    return normaliseFractions(fractions);
+  }
+  const pairTotal = fractions[index] + fractions[index + 1];
+  const defaultTotal = defaults[index] + defaults[index + 1];
+  if (defaultTotal <= 0) return normaliseFractions(fractions);
+  const next = fractions.slice();
+  next[index] = (defaults[index] / defaultTotal) * pairTotal;
+  next[index + 1] = (defaults[index + 1] / defaultTotal) * pairTotal;
+  return normaliseFractions(next);
 }
 
 export function readLayout() {
@@ -98,18 +102,16 @@ export function readLayout() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-    return {
-      mode: LAYOUT_MODES.includes(parsed.mode) ? parsed.mode : LAYOUT_FOCUS,
-      widths: parsed.widths && typeof parsed.widths === "object" ? parsed.widths : {},
-    };
+    return validFractions(parsed.fractions) ? parsed.fractions.slice() : null;
   } catch {
     return null;
   }
 }
 
-export function writeLayout(layout) {
+export function writeLayout(fractions) {
   try {
-    window.localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
+    if (!validFractions(fractions)) return;
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({ fractions: normaliseFractions(fractions) }));
   } catch {
     // Layout preferences are optional when storage is unavailable.
   }

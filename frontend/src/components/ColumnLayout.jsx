@@ -4,7 +4,12 @@ function percent(value) {
   return Math.round(Math.min(100, Math.max(0, value)) * 100);
 }
 
-function Divider({ index, fractions, minimumWidths, availableWidth, onResize, xlOnly = false }) {
+const DIVIDER_LABELS = [
+  "Resize form and plan columns",
+  "Resize plan and map columns",
+];
+
+function Divider({ index, label, fractions, minimumWidths, availableWidth, onResize, onReset }) {
   const drag = useRef(null);
   const left = fractions[index] ?? 0;
   const minLeft = minimumWidths[index] ?? 0;
@@ -46,7 +51,7 @@ function Divider({ index, fractions, minimumWidths, availableWidth, onResize, xl
       type="button"
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize columns"
+      aria-label={label}
       aria-valuemin={valueMin}
       aria-valuemax={valueMax}
       aria-valuenow={percent(left)}
@@ -56,12 +61,17 @@ function Divider({ index, fractions, minimumWidths, availableWidth, onResize, xl
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
-      className={`planner-divider${xlOnly ? " planner-divider-xl-only" : ""}`}
-    />
+      onDoubleClick={() => onReset?.(index)}
+      className="planner-divider"
+    >
+      <span className="planner-divider-grip" aria-hidden="true">
+        <span />
+      </span>
+    </button>
   );
 }
 
-export default function ColumnLayout({ columns = [], fractions = [], minimumWidths = [], availableWidth = 0, onResize }) {
+export default function ColumnLayout({ columns = [], fractions = [], minimumWidths = [], availableWidth = 0, onResize, onResetDivider }) {
   return (
     <div className="planner-columns">
       {columns.map((column, index) => (
@@ -70,11 +80,12 @@ export default function ColumnLayout({ columns = [], fractions = [], minimumWidt
           {index < columns.length - 1 && (
             <Divider
               index={index}
+              label={DIVIDER_LABELS[index] || "Resize columns"}
               fractions={fractions}
               minimumWidths={minimumWidths}
               availableWidth={availableWidth}
               onResize={onResize}
-              xlOnly={Boolean(column.dividerAfterXlOnly)}
+              onReset={onResetDivider}
             />
           )}
         </div>

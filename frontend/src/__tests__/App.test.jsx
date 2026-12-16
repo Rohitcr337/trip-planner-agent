@@ -261,7 +261,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
-  it("keeps the form visible beside the plan and map after planning", async () => {
+  it("keeps the form visible beside the plan and map, with draggable dividers and a layout menu", async () => {
     streamPlan.mockImplementation(async (_request, onEvent) => onEvent({ type: "result", data: result }));
     render(<App />);
     await fillAndSubmit();
@@ -270,7 +270,25 @@ describe("App", () => {
     // The form column stays visible after planning, next to plan and map
     expect(screen.getByRole("heading", { name: "Plan your trip" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Your route" })).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Places for day 1" })).toBeTruthy();
+    const first = screen.getByRole("separator", { name: "Resize form and plan columns" });
+    const second = screen.getByRole("separator", { name: "Resize plan and map columns" });
+    expect(first.getAttribute("aria-orientation")).toBe("vertical");
+    expect(second.getAttribute("aria-orientation")).toBe("vertical");
+
+    // Keyboard resizing moves the boundary and stays within the container
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(first.getAttribute("aria-valuenow")).not.toBe("24");
+    const now = Number(first.getAttribute("aria-valuenow"));
+    expect(now).toBeGreaterThan(0);
+    expect(now).toBeLessThanOrEqual(100);
+
+    // The layout menu applies a preset and resets
+    fireEvent.click(screen.getByRole("button", { name: "Layout" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Wide plan" }));
+    expect(window.localStorage.getItem("cairn_column_layout")).toContain("0.54");
+    fireEvent.click(screen.getByRole("button", { name: "Layout" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
+    expect(window.localStorage.getItem("cairn_column_layout")).toContain("0.44");
 
     // Updating the plan still works from the visible form
     fireEvent.change(screen.getByLabelText("Budget (INR)"), { target: { value: "12000" } });

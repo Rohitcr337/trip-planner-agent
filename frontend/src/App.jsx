@@ -6,14 +6,17 @@ import Header from "./components/Header.jsx";
 import Footer from "./components/Footer.jsx";
 import NotFound from "./components/NotFound.jsx";
 import TripForm from "./components/TripForm.jsx";
+import LayoutMenu from "./components/LayoutMenu.jsx";
 import ErrorAlert from "./components/ErrorAlert.jsx";
 import ProgressSteps from "./components/ProgressSteps.jsx";
 import ItineraryTimeline from "./components/ItineraryTimeline.jsx";
 import MapView from "./components/MapView.jsx";
 import PlanSummary from "./components/PlanSummary.jsx";
+import ColumnLayout from "./components/ColumnLayout.jsx";
 import SavedTrips from "./components/SavedTrips.jsx";
 import EntryScreen from "./components/EntryScreen.jsx";
 import AskGuidePanel from "./components/AskGuidePanel.jsx";
+import { applyResize, clampFractions, COLUMN_KEYS, DEFAULT_FRACTIONS, DIVIDER_WIDTH, MIN_COLUMN_WIDTHS, readLayout, resetPair, writeLayout } from "./layout.js";
 
 export const ENTRY_STORAGE_KEY = "cairn_entry_seen";
 export const PREVIEW_NOTICE_STORAGE_KEY = "cairn_preview_notice_dismissed";
@@ -76,8 +79,11 @@ function Planner() {
   const [askGuideEnabled, setAskGuideEnabled] = useState(true);
   const [selectedDay, setSelectedDay] = useState(null);
   const [readyChipVisible, setReadyChipVisible] = useState(false);
+  const [fractions, setFractions] = useState(() => readLayout() || DEFAULT_FRACTIONS);
+  const [availableWidth, setAvailableWidth] = useState(0);
   const [destinations, setDestinations] = useState([]);
   const controllerRef = useRef(null);
+  const columnsRef = useRef(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
   useEffect(() => { setSelectedDay(null); }, [plan.result]);
@@ -128,6 +134,20 @@ function Planner() {
   const hasPlan = Boolean(plan.result);
   const hasFormChanges = Boolean(plan.result && (!formRequest || requestKey(formRequest) !== requestKey(plan.request)));
 
+  useEffect(() => {
+    const node = columnsRef.current;
+    if (!node || typeof ResizeObserver === "undefined") {
+      setAvailableWidth(node?.clientWidth || 0);
+      return undefined;
+    }
+    const observer = new ResizeObserver((entries) => {
+      setAvailableWidth(entries[0]?.contentRect.width || node.clientWidth || 0);
+    });
+    observer.observe(node);
+    setAvailableWidth(node.clientWidth || 0);
+    return () => observer.disconnect();
+  }, [hasPlan]);
+
   const replanWithAvoid = (nextAvoid) => {
     if (!plan.request || swapCount >= 10 && nextAvoid.length > avoid.length) return;
     setAvoid(nextAvoid);
@@ -147,6 +167,25 @@ function Planner() {
     startPlan(overrideRequest, avoid);
   };
 
+  const layoutWidth = Math.max(0, (availableWidth || 1200) - (hasPlan ? (COLUMN_KEYS.length - 1) * DIVIDER_WIDTH : 0));
+  const minimumWidths = COLUMN_KEYS.map((key) => MIN_COLUMN_WIDTHS[key]);
+  const columnFractions = hasPlan ? clampFractions(fractions, layoutWidth, minimumWidths) : DEFAULT_FRACTIONS;
+  const handleColumnResize = (index, deltaPx, base) => {
+    const next = applyResize(base || columnFractions, index, deltaPx, layoutWidth, minimumWidths);
+    setFractions(next);
+    writeLayout(next);
+  };
+  const handleResetDivider = (index) => {
+    const next = resetPair(fractions, index);
+    setFractions(next);
+    writeLayout(next);
+  };
+  const selectLayout = (preset) => {
+    const next = preset.slice();
+    setFractions(next);
+    writeLayout(next);
+  };
+  const resetLayout = () => selectLayout(DEFAULT_FRACTIONS);
   const destinationName = (plan.request?.destination || plan.result?.draft?.city || "").toLowerCase();
   const destinationCenter = destinations.find((item) => item?.name?.toLowerCase() === destinationName) || null;
   const mapCenter = plan.result?.city_center
@@ -185,6 +224,7 @@ function Planner() {
   const mapColumn = plan.result ? (
     <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={mapCenter} selectedDay={selectedDay} />
   ) : null;
+  const layoutMenu = hasPlan ? <LayoutMenu fractions={columnFractions} onSelect={selectLayout} onReset={resetLayout} /> : null;
 
   const resultsContent = (
     <section aria-label={hasPlan ? "Trip results" : "Itinerary results"} className="min-w-0">
@@ -234,10 +274,20 @@ function Planner() {
         )}
         <div aria-busy={plan.status === "planning"} className={plan.status === "planning" && plan.result ? "opacity-60 transition-opacity" : ""}>
           {hasPlan ? (
-            <div className="planner-columns mt-8">
-              <div className="planner-column min-w-0 min-[1120px]:sticky min-[1120px]:top-6 min-[1120px]:self-start" style={{ "--column-fraction": 0.24, "--column-min": "280px" }}>{formColumn}</div>
-              <div className="planner-column min-w-0" style={{ "--column-fraction": 0.44, "--column-min": "440px" }}>{planColumn}</div>
-              <div className="planner-column min-w-0 min-[1120px]:sticky min-[1120px]:top-6 min-[1120px]:self-start" style={{ "--column-fraction": 0.32, "--column-min": "320px" }}>{mapColumn}</div>
+            <div ref={columnsRef} className="mt-8">
+              <div className="mb-4 flex justify-end">{layoutMenu}</div>
+              <ColumnLayout
+                columns={[
+                  { key: "form", className: "min-[1120px]:sticky min-[1120px]:top-6 min-[1120px]:self-start", content: formColumn },
+                  { key: "plan", content: planColumn },
+                  { key: "map", className: "min-[1120px]:sticky min-[1120px]:top-6 min-[1120px]:self-start", content: mapColumn },
+                ]}
+                fractions={columnFractions}
+                minimumWidths={minimumWidths}
+                availableWidth={layoutWidth}
+                onResize={handleColumnResize}
+                onResetDivider={handleResetDivider}
+              />
             </div>
           ) : plan.status === "planning" ? (
             <ItineraryTimeline draft={null} status={plan.status} unresolved={[]} />
