@@ -76,7 +76,7 @@ def build_review_sheet(
 
     labels = list(sources)
     letters = LABELS[: len(labels)]
-    choice = " or ".join(letters)
+    choice_prompt = ", ".join(letters) + " or tie"
     rng = random.Random(seed)
     selected_ids = rng.sample(common_ids, count)
     key: dict[str, Any] = {"seed": seed, "trips": {}}
@@ -104,7 +104,7 @@ def build_review_sheet(
         ])
         for letter, (_, plan) in zip(letters, plan_pairs):
             sections.extend([f"### Plan {letter}", "", _render_plan(plan), ""])
-        sections.extend([f"Your choice ({choice}): ____________________", "", "Reason: ____________________", "", "---", ""])
+        sections.extend([f"Choice: {choice_prompt}", "", "Reason: ____________________", "", "---", ""])
     return "\n".join(sections).rstrip() + "\n", key
 
 

@@ -30,7 +30,7 @@ def test_review_sheet_selects_ten_seeded_trip_pairs_and_hides_planner_labels():
     assert len(first_key["trips"]) == 10
     assert first_sheet.count("### Plan A") == 10
     assert first_sheet.count("### Plan B") == 10
-    assert "Your choice (A or B): ____________________" in first_sheet
+    assert "Choice: A, B or tie" in first_sheet
     assert "Reason: ____________________" in first_sheet
     assert "Sample Place" in first_sheet
     assert "Guide Place" not in first_sheet and "Model Place" not in first_sheet
@@ -53,7 +53,7 @@ def test_review_sheet_includes_extra_critic_variants():
     assert sheet.count("### Plan A") == 10
     assert sheet.count("### Plan B") == 10
     assert sheet.count("### Plan C") == 10
-    assert "Your choice (A or B or C): ____________________" in sheet
+    assert "Choice: A, B, C or tie" in sheet
     for mapping in key["trips"].values():
         assert set(mapping) == {"A", "B", "C"}
         assert set(mapping.values()) == {"rules", "llm", "critic_rules"}
@@ -109,8 +109,8 @@ def test_score_sheet_counts_preferences_and_unanswered_trips():
     filled = sheet
     for choice in choices:
         filled = filled.replace(
-            "Your choice (A or B): ____________________",
-            f"Your choice (A or B): {choice}", 1,
+            "Choice: A, B or tie",
+            f"Choice: {choice}", 1,
         )
     result = score_reviews(filled, key)
     assert result["rules_preferred"] == expected["rules"]
@@ -138,7 +138,7 @@ def test_score_review_cli_reads_filled_sheet_and_prints_counts(tmp_path, capsys)
     sheet_path = tmp_path / "review.md"
     key_path = tmp_path / "key.json"
     sheet_path.write_text(
-        "## Trip one\nYour choice (A or B): A\n\n## Trip two\nYour choice (A or B): B\n",
+        "## Trip one\nChoice: A\n\n## Trip two\nChoice: B\n",
         encoding="utf-8",
     )
     key_path.write_text(json.dumps({"trips": {
@@ -149,4 +149,63 @@ def test_score_review_cli_reads_filled_sheet_and_prints_counts(tmp_path, capsys)
     output = capsys.readouterr().out
     assert "Rules preferred: 2" in output
     assert "LLM preferred: 0" in output
+    assert "Tie: 0" in output
+    assert "Trip one: A" in output
+    assert "Trip two: B" in output
     assert "Unscored trips: 0" in output
+
+
+@pytest.mark.parametrize(
+    "line,expected",
+    [
+        ("Choice: b", "B"),
+        ("choice: Plan A", "A"),
+        ("Your choice (A or B): A.", "A"),
+        ("Choice: B - nicer fit", "B"),
+        ("Your choice (A or B): ________B____________", "B"),
+        ("Choice: plan b", "B"),
+    ],
+)
+def test_score_review_accepts_choice_spellings(line, expected):
+    sheet = f"## Trip one\n{line}\n"
+    key = {"trips": {"one": {"A": "rules", "B": "llm"}}}
+    result = score_reviews(sheet, key)
+    assert result["choices"] == {"one": expected}
+    assert result["scored"] == 1
+    assert result["ties"] == 0
+
+
+@pytest.mark.parametrize("line", ["Choice: tie", "Choice: T", "Choice: Tie - both work"])
+def test_score_review_counts_ties_without_a_planner_preference(line):
+    sheet = f"## Trip one\n{line}\n"
+    key = {"trips": {"one": {"A": "rules", "B": "llm"}}}
+    result = score_reviews(sheet, key)
+    assert result["choices"] == {"one": "tie"}
+    assert result["ties"] == 1
+    assert result["scored"] == 1
+    assert result["unscored"] == 0
+    assert result["preferred"] == {}
+
+
+def test_score_review_ignores_reason_lines():
+    sheet = "## Trip one\nChoice: B\nReason: A\n\n## Trip two\nChoice: tie\n"
+    key = {"trips": {
+        "one": {"A": "rules", "B": "llm"},
+        "two": {"A": "rules", "B": "llm"},
+    }}
+    result = score_reviews(sheet, key)
+    assert result["choices"] == {"one": "B", "two": "tie"}
+    assert result["llm_preferred"] == 1
+    assert result["ties"] == 1
+
+
+def test_score_review_reports_not_understood_choice(tmp_path, capsys):
+    sheet_path = tmp_path / "review.md"
+    key_path = tmp_path / "key.json"
+    sheet_path.write_text("## Trip one\nChoice: maybe\n", encoding="utf-8")
+    key_path.write_text(json.dumps({"trips": {"one": {"A": "rules", "B": "llm"}}}), encoding="utf-8")
+    assert score_main(["--sheet", str(sheet_path), "--key", str(key_path)]) == 0
+    output = capsys.readouterr().out
+    assert "Trip one: not understood: Choice: maybe" in output
+    assert "Tie: 0" in output
+    assert "Unscored trips: 1" in output
