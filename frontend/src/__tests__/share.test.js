@@ -60,6 +60,15 @@ describe("itineraryText", () => {
     expect(itineraryText(request, short)).not.toContain("free time");
     expect(calendarIcs(request, short, { stamp: new Date("2027-01-01T00:00:00Z") })).not.toContain("free time");
   });
+  it("uses Free for zero-cost stops in text and calendar exports", () => {
+    const free = { draft: { city: "Jaipur", total_est_cost_inr: 0, days: [{ day: 1, date: "2027-02-28", stops: [{ name: "Beach", area: "", time_slot: "morning", duration_minutes: 60, est_cost_inr: 0 }] }] } };
+    const text = itineraryText(request, free);
+    expect(text).toContain("Free");
+    expect(text).not.toContain("₹0 est.");
+    const ics = calendarIcs(request, free, { stamp: new Date("2027-01-01T00:00:00Z") });
+    expect(ics).toContain("Free");
+    expect(ics).not.toContain("Est. ₹0");
+  });
 });
 
 describe("calendarIcs", () => {

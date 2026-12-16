@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from backend.app.candidate_rules import stop_reasons
 from backend.app.checks import run_checks
-from backend.app.costs import estimate_stop_cost, load_costs, minimum_fixed_cost
+from backend.app.costs import load_costs, minimum_fixed_cost, stop_cost
 from backend.app.day_fill import fill_short_days as fill_short_days_plan
 from backend.app import critic
 from backend.app.fake_model import (
@@ -693,6 +693,7 @@ def _candidate_stop(
     if kind not in DURATION_MINUTES_BY_KIND:
         return None
     passage_id = int(candidate["passage_id"])
+    cost, cost_source = stop_cost(candidate, costs)
     return {
         "name": candidate["name"],
         "candidate_id": candidate_id,
@@ -705,7 +706,8 @@ def _candidate_stop(
             min(position, len(TIME_SLOTS_BY_POSITION) - 1)
         ],
         "duration_minutes": DURATION_MINUTES_BY_KIND[kind],
-        "est_cost_inr": estimate_stop_cost(kind, costs),
+        "est_cost_inr": cost,
+        "cost_source": cost_source,
         "sources": [Source.model_validate(candidate["source"]).model_dump()],
         "unverified": False,
         "excerpt": _clean_excerpt(str(candidate.get("excerpt", "")), MAX_EXCERPT_CHARS),
@@ -864,7 +866,8 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                     min(len(completed_stops), len(TIME_SLOTS_BY_POSITION) - 1)
                 ],
                 "duration_minutes": DURATION_MINUTES_BY_KIND.get(resolved_kind, 90),
-                "est_cost_inr": estimate_stop_cost(resolved_kind, costs),
+                "est_cost_inr": 0.0,
+                "cost_source": "default",
                 "sources": [
                     Source(
                         source_name=passages[passage_id - 1]["source_name"],
@@ -888,6 +891,9 @@ def _parse_and_validate_draft(raw: str, state: TripState) -> tuple[dict, list[st
                 or (state.get("fake_model") is None and resolved_kind is None)
             )
             completed_stop["reasons"] = stop_reasons(request, completed_stop)
+            cost, cost_source = stop_cost(completed_stop, costs)
+            completed_stop["est_cost_inr"] = cost
+            completed_stop["cost_source"] = cost_source
             completed_stops.append(completed_stop)
         day_value = raw_day.get("day", day_index)
         if isinstance(day_value, bool) or not isinstance(day_value, int) or day_value <= 0:

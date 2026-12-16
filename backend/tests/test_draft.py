@@ -483,8 +483,8 @@ def test_model_destination_alias_and_omitted_system_fields_are_completed():
     assert stop["kind"] == "sight"
     assert stop["time_slot"] == "morning"
     assert stop["duration_minutes"] == 90
-    assert stop["est_cost_inr"] == 100
-    assert draft["total_est_cost_inr"] == 100
+    assert stop["est_cost_inr"] == 200
+    assert draft["total_est_cost_inr"] == 200
 
 
 def test_model_stop_costs_are_completed_from_table_by_kind():
@@ -495,7 +495,7 @@ def test_model_stop_costs_are_completed_from_table_by_kind():
     with patch("backend.app.graph.nodes.ask", return_value=json.dumps(answer)):
         draft = draft_node(_state())["draft"]
     stops = draft["days"][0]["stops"]
-    assert [stop["est_cost_inr"] for stop in stops] == [100, 350]
+    assert [stop["est_cost_inr"] for stop in stops] == [200, 350]
     assert [stop["time_slot"] for stop in stops] == ["morning", "afternoon"]
     assert [stop["duration_minutes"] for stop in stops] == [90, 60]
 

@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from backend.app.checks import BUDGET_TOLERANCE, run_checks, trip_cost_breakdown
-from backend.app.costs import estimate_stop_cost
+from backend.app.costs import stop_cost
 from backend.app.candidate_rules import (
     MEAT_WORDS,
     NIGHTLIFE_WORDS,
@@ -140,6 +140,7 @@ def _stop_from_candidate(
     if kind not in DURATION_MINUTES_BY_KIND:
         return None
     passage_id = candidate.get("passage_id")
+    cost, cost_source = stop_cost(candidate, costs)
     stop = {
         "name": str(candidate.get("name") or "").strip(),
         "candidate_id": candidate.get("id"),
@@ -150,7 +151,8 @@ def _stop_from_candidate(
         "notes": "",
         "time_slot": TIME_SLOTS[min(position, len(TIME_SLOTS) - 1)],
         "duration_minutes": DURATION_MINUTES_BY_KIND[kind],
-        "est_cost_inr": estimate_stop_cost(kind, costs),
+        "est_cost_inr": cost,
+        "cost_source": cost_source,
         "sources": [Source.model_validate(candidate["source"]).model_dump()],
         "unverified": False,
         "excerpt": str(candidate.get("excerpt") or candidate.get("description") or "")[:MAX_EXCERPT_CHARS],
@@ -207,7 +209,7 @@ def fill_short_days(state: dict[str, Any], draft: dict[str, Any] | None) -> tupl
         candidate["_kind"] = kind
         candidate["_index"] = index
         candidate["_score"] = interest_score(interests, _candidate_text(candidate, kind), kind)
-        candidate["_cost"] = estimate_stop_cost(kind, costs)
+        candidate["_cost"], candidate["_cost_source"] = stop_cost(candidate, costs)
         ranked.append(candidate)
     ranked.sort(key=lambda candidate: (-candidate["_score"], candidate["_index"]))
     if not ranked:

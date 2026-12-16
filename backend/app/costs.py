@@ -8,6 +8,7 @@ plus a "complete" flag, and raises a clear error for an unknown city.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,91 @@ def estimate_stop_cost(kind: str | None, costs: dict[str, Any]) -> float:
     else:
         value = costs.get("typical_entry_fee_low")
     return float(value) if value is not None else 0.0
+
+
+FREE_WORDS = {
+    "beach", "market", "bazaar", "street", "promenade", "viewpoint",
+    "square", "waterfront", "riverside", "church", "temple",
+}
+LOW_WORDS = {"museum", "garden", "gallery"}
+MID_WORDS = {"fort", "palace", "observatory", "zoo", "sanctuary", "national park"}
+HIGH_WORDS = {"kitesurf", "paraglid", "jet ski", "parasail", "bungee", "scuba", "safari", "cruise"}
+
+_AMOUNT_RE = re.compile(
+    r"(?:INR|Rs\.?|₹)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:rupees|rs\.?|inr)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalise_words(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+
+
+def _has_any_word(text: str, words: set[str]) -> bool:
+    normalised = f" {_normalise_words(text)} "
+    return any(f" {_normalise_words(word)} " in normalised for word in words)
+
+
+def _tier_from_text(text: Any) -> str | None:
+    if not text:
+        return None
+    value = str(text)
+    for words, tier in (
+        (FREE_WORDS, "free"),
+        (LOW_WORDS, "low"),
+        (MID_WORDS, "mid"),
+        (HIGH_WORDS, "high"),
+    ):
+        if _has_any_word(value, words):
+            return tier
+    return None
+
+
+def _guide_amount(text: Any) -> float | None:
+    amounts: list[float] = []
+    for match in _AMOUNT_RE.finditer(str(text or "")):
+        raw = match.group(1) or match.group(2)
+        try:
+            amount = float(str(raw).replace(",", ""))
+        except (TypeError, ValueError):
+            continue
+        if 10 <= amount <= 20000:
+            amounts.append(amount)
+    return min(amounts) if amounts else None
+
+
+def _tier_cost(tier: str, costs: dict[str, Any]) -> float | None:
+    if tier == "free":
+        return 0.0
+    low = costs.get("typical_entry_fee_low")
+    high = costs.get("typical_entry_fee_high")
+    if tier == "low":
+        value = low
+    elif tier == "mid":
+        value = (float(low) + float(high)) / 2 if low is not None and high is not None else low
+    else:
+        value = high if high is not None else low
+    return float(value) if value is not None else None
+
+
+def stop_cost(candidate: dict[str, Any], costs: dict[str, Any]) -> tuple[float, str]:
+    """Return (estimated INR, cost_source) for a guide candidate or stop."""
+    kind = candidate.get("kind") or candidate.get("_kind")
+    if kind == "food":
+        return estimate_stop_cost(kind, costs), "default"
+    description = " ".join(
+        str(candidate.get(field) or "")
+        for field in ("description", "excerpt")
+    )
+    amount = _guide_amount(description)
+    if amount is not None:
+        return amount, "guide"
+    tier = _tier_from_text(candidate.get("name")) or _tier_from_text(description)
+    if tier is not None:
+        value = _tier_cost(tier, costs)
+        if value is not None:
+            return value, "tier"
+    return estimate_stop_cost(kind, costs), "default"
 
 
 def minimum_fixed_cost(costs: dict[str, Any], days: int) -> float | None:

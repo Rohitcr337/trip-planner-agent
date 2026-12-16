@@ -9,7 +9,7 @@ from typing import Any
 from backend.app.text import clean_text
 from backend.app.itinerary import kind_from_name, kind_from_section
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS
-from backend.app.costs import estimate_stop_cost
+from backend.app.costs import stop_cost
 from backend.app.candidate_rules import (
     EXCLUDE_NAME_WORDS, FAMILY_WORDS, FOOD_CANDIDATE_WORDS, MEAT_WORDS,
     NIGHTLIFE_WORDS, canonical_interests, contains_any_word, interest_score,
@@ -860,7 +860,10 @@ class FakeModel:
                 if kind == "food":
                     time_slot = "evening"
                 is_food = kind == "food"
-                cost = estimate_stop_cost(kind, self.costs)
+                cost, cost_source = stop_cost(
+                    {"name": item["name"], "kind": kind, "description": description, "excerpt": _truncate_excerpt(description)},
+                    self.costs,
+                )
                 used_names.add(item["name"].casefold())
                 stop_total += cost
                 outdoor = self._outdoor(item)
@@ -874,6 +877,7 @@ class FakeModel:
                     "time_slot": time_slot,
                     "duration_minutes": 60 if is_food else 90,
                     "est_cost_inr": cost,
+                    "cost_source": cost_source,
                     "notes": "",
                     "outdoor": outdoor,
                     "passage_ids": [passage_index + 1],

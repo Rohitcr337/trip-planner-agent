@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, ChevronDown, CloudRain, ExternalLink, Info, MapPin, Repeat, Sun, Thermometer, TriangleAlert } from "lucide-react";
-import { formatDate, formatInr, guideQuote, plainLanguage, visibleArea, visibleStopNote } from "../format.js";
+import { formatDate, formatInr, formatStopCost, guideQuote, plainLanguage, visibleArea, visibleStopNote } from "../format.js";
 
 const SLOTS = { morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
 const VIEW_KEY = "cairn_timeline_view";
@@ -85,7 +85,7 @@ function StopCard({ stop, index, swapping, onSwap, destination, defaultOpen = tr
         </div>
         <div className="shrink-0 text-right text-small">
           <p className="tabular-nums">{formatDuration(stop.duration_minutes)}</p>
-          <p className="tabular-nums text-text-muted">{formatInr(stop.est_cost_inr)} est.</p>
+          <p className="tabular-nums text-text-muted">{formatStopCost(stop.est_cost_inr)}</p>
         </div>
         <button type="button" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${stop.name}`} onClick={() => setOpen((value) => !value)} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface text-text hover:bg-surface-muted">
           <ChevronDown aria-hidden="true" className={`size-5 transition-transform ${open ? "rotate-180" : ""}`} />

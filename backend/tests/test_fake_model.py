@@ -15,7 +15,7 @@ from backend.app.fake_model import (
     create_fake_model,
 )
 from backend.app.graph.nodes import retrieve_node
-from backend.app.costs import load_costs
+from backend.app.costs import load_costs, stop_cost
 from backend.app.itinerary import kind_from_section
 from backend.app.candidate_rules import FOOD_CANDIDATE_WORDS
 
@@ -87,14 +87,10 @@ def test_fake_plan_uses_unique_items_and_city_costs_for_each_style(style, expect
             ]
         )
         assert stop["kind"] == expected_kind
-        if expected_kind == "food":
-            expected_cost = COSTS["meal_budget"]
-        elif expected_kind == "activity":
-            expected_cost = (
-                COSTS["typical_entry_fee_low"] + COSTS["typical_entry_fee_high"]
-            ) / 2
-        else:
-            expected_cost = COSTS["typical_entry_fee_low"]
+        expected_cost, _ = stop_cost(
+            {"name": stop["name"], "kind": expected_kind, "description": stop.get("excerpt"), "excerpt": stop.get("excerpt")},
+            COSTS,
+        )
         assert stop["est_cost_inr"] == expected_cost
         assert stop["notes"] == ""
     assert next(stop for stop in stops if stop["name"] == "Baga Beach")["area"] == "North Goa"
@@ -337,7 +333,7 @@ def test_passage_items_skip_events_and_standalone_sports():
     assert items == []
 
 
-def test_activity_cost_uses_midpoint_and_sight_cost_uses_low():
+def test_activity_cost_uses_midpoint_and_fort_uses_mid_tier():
     request = {
         "destination": "Goa", "days": 1, "budget": 5000,
         "interests": ["beach"], "style": "relaxed", "start_date": None,
@@ -357,7 +353,7 @@ def test_activity_cost_uses_midpoint_and_sight_cost_uses_low():
     stops = json.loads(fake("draft"))["days"][0]["stops"]
     costs = {stop["kind"]: stop["est_cost_inr"] for stop in stops}
     assert costs["activity"] == 63
-    assert costs["sight"] == 42
+    assert costs["sight"] == 63
 
 
 @pytest.mark.parametrize("interest", ["food", "eat", "restaurant", "cuisine", "dining"])

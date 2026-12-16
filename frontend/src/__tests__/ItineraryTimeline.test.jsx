@@ -24,6 +24,13 @@ describe("ItineraryTimeline", () => {
     expect(screen.getByRole("heading", { name: "Planning notes" })).toBeTruthy();
   });
 
+  it("shows Free for a zero-cost stop", () => {
+    const freeStop = { ...stop, name: "Beach", est_cost_inr: 0 };
+    render(<ItineraryTimeline draft={{ ...draft, days: [{ ...draft.days[0], stops: [freeStop] }] }} status="complete" />);
+    expect(within(screen.getByRole("article", { name: "Beach" })).getByText("Free")).toBeTruthy();
+    expect(screen.queryByText("₹0 est.")).toBeNull();
+  });
+
   it("hides sample notes and destination-equal areas", () => {
     const quiet = { ...stop, name: "Quiet Fort", notes: "Offline sample based on the retrieved passage; verify current details.", area: "Jaipur" };
     const blank = { ...stop, name: "Blank Note", notes: "", area: "" };

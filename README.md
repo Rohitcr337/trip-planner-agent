@@ -187,7 +187,7 @@ See [docs/evaluation.md](docs/evaluation.md) and [docs/agent-graph.md](docs/agen
 ## Limitations
 
 - Only three destinations are supported.
-- Costs are estimates, not live prices.
+- Costs are estimates, not live prices; stop costs use price tiers from the city cost table, and the recorded live evaluation numbers predate tiered stop costs.
 - Retrieval is word-based rather than neural; the hard retrieval set still misses some answerable questions.
 - The model provider has a small daily free-tier quota; live planning is capped per user and globally.
 - Public-link rate limits and body limits are in-memory and per instance, so they reset when the service restarts or scales.

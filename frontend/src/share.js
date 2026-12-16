@@ -1,4 +1,4 @@
-import { formatDate, formatInr, plainLanguage, visibleArea, visibleStopNote } from "./format.js";
+import { formatDate, formatInr, formatStopCost, plainLanguage, visibleArea, visibleStopNote } from "./format.js";
 
 const TIME_SLOTS = { morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
 const CALENDAR_TIMES = { morning: "09:00", afternoon: "13:00", evening: "18:00" };
@@ -32,7 +32,7 @@ export function itineraryText(request = {}, result = {}) {
       const details = [
         visibleArea(stop.area, destination),
         formatDuration(stop.duration_minutes),
-        stop.est_cost_inr === null || stop.est_cost_inr === undefined ? "" : `${formatInr(stop.est_cost_inr)} est.`,
+        formatStopCost(stop.est_cost_inr),
       ].filter(Boolean).join(" · ");
       if (details) lines.push(`   ${details}`);
       const note = visibleStopNote(stop.notes);
@@ -105,7 +105,7 @@ export function calendarIcs(request = {}, result = {}, { stamp } = {}) {
       const [hour, minute] = time.split(":");
       const endHour = String((Number(hour) + 1) % 24).padStart(2, "0");
       const area = stop.area ? ` · ${stop.area}` : "";
-      const cost = stop.est_cost_inr === null || stop.est_cost_inr === undefined ? "" : ` · Est. ${formatInr(stop.est_cost_inr)}`;
+      const cost = stop.est_cost_inr === null || stop.est_cost_inr === undefined ? "" : stop.est_cost_inr === 0 ? " · Free" : ` · Est. ${formatInr(stop.est_cost_inr)}`;
       const duration = stop.duration_minutes ? ` · ${formatDuration(stop.duration_minutes)}` : "";
       events.push([
         "BEGIN:VEVENT",

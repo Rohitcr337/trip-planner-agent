@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from backend.app.checks import trip_cost_breakdown
-from backend.app.costs import estimate_stop_cost
+from backend.app.costs import stop_cost
 from backend.app.itinerary import kind_from_name
 from backend.app.tools import get_distance
 
@@ -17,7 +17,7 @@ def _candidate_kind(candidate: dict[str, Any]) -> str | None:
 
 
 def _candidate_cost(candidate: dict[str, Any], costs: dict[str, Any]) -> float:
-    return float(estimate_stop_cost(_candidate_kind(candidate), costs) or 0)
+    return float(stop_cost(candidate, costs)[0] or 0)
 
 
 def _stop_label(day_index: int, stop_index: int) -> str:

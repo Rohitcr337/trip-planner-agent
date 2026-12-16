@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from backend.app.checks import check_avoid, check_preferences, run_checks
-from backend.app.costs import estimate_stop_cost
+from backend.app.costs import stop_cost
 from backend.app.candidate_rules import stop_reasons
 from backend.app.itinerary import Itinerary, Source, kind_from_name
 
@@ -49,6 +49,7 @@ def candidate_to_stop(candidate: dict[str, Any], costs: dict[str, Any], position
     if kind not in DURATION_MINUTES_BY_KIND:
         return None
     source = candidate.get("source") or {}
+    cost, cost_source = stop_cost(candidate, costs)
     return {
         "name": candidate.get("name"),
         "candidate_id": candidate.get("id"),
@@ -59,7 +60,8 @@ def candidate_to_stop(candidate: dict[str, Any], costs: dict[str, Any], position
         "notes": notes or str(candidate.get("description") or "")[:160],
         "time_slot": TIME_SLOTS[min(position, len(TIME_SLOTS) - 1)],
         "duration_minutes": DURATION_MINUTES_BY_KIND[kind],
-        "est_cost_inr": float(estimate_stop_cost(kind, costs) or 0),
+        "est_cost_inr": float(cost or 0),
+        "cost_source": cost_source,
         "sources": [Source.model_validate(source).model_dump()] if source.get("source_name") else [],
         "unverified": False,
         "excerpt": str(candidate.get("excerpt") or candidate.get("description") or "")[:200],
@@ -137,7 +139,9 @@ def simulate(draft: dict[str, Any], proposal: Proposal | dict[str, Any], snapsho
             old_kind = _kind(old_stop)
             new_kind = _kind(candidate)
             if old_kind and new_kind and old_kind != new_kind:
-                raise ValueError("wrong kind for a swap")
+                swappable = {old_kind, new_kind} <= {"sight", "activity"}
+                if not swappable:
+                    raise ValueError("wrong kind for a swap")
             replacement = candidate_to_stop(candidate, costs, stop_index, notes=old_stop.get("notes") or "")
             if replacement is None:
                 raise ValueError("candidate cannot be used")

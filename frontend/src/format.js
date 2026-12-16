@@ -6,6 +6,12 @@ export function formatInr(value) {
   return `₹${rupees.format(value)}`;
 }
 
+export function formatStopCost(value) {
+  if (value === null || value === undefined) return "";
+  if (value === 0) return "Free";
+  return `${formatInr(value)} est.`;
+}
+
 export function formatDate(value) {
   return dates.format(new Date(`${value}T00:00:00Z`));
 }
