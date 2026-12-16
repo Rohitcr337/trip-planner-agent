@@ -18,6 +18,18 @@ Each planner writes a separate result file. When results for both planners exist
 
 A run's summary, its "N of M" counts and its "evaluation not meaningful" verdict cover only the trips selected by that run (`--only`, `--max-trips`, or all trips). Rows saved for other trip ids stay in the file but are never counted, and the report says how many saved rows were left out. Every saved row records a code stamp: the short git commit hash plus a hash of the provider order, model names and retrieval flags. `--resume` reuses only saved rows with a matching stamp that got a draft; rows from older code are re-run with a notice, and `--fresh` ignores saved rows for the selected trips.
 
+## Retrieval
+
+Retrieval is measured on two local sets: an easy set of answerable questions and a harder set that mixes answerable and unanswerable questions. Saved query expansion keeps the original top results in rank and uses saved terms only to fill unused top-4 slots; the committed expansion vocabulary was generated from mocked responses, so it measures the plumbing and that seed vocabulary rather than live-generated expansions.
+
+| Corpus | Setting | Top-4 | Top-1 | MRR | Rejection |
+|---|---|---:|---:|---:|---:|
+| Easy | saved query expansion | 20/20 (100%) | 18/20 (90%) | 0.950 | n/a |
+| Hard | baseline | 8/15 (53.3%) | 7/15 (46.7%) | 0.483 | 3/5 |
+| Hard | saved query expansion | 9/15 (60.0%) | 7/15 (46.7%) | 0.500 | 3/5 |
+
+The expansion improved hard-set top-4 by one case and MRR by 0.017 while leaving top-1 unchanged. TF-IDF is word-based, so wording and morphology still affect retrieval, and the hard set has only 15 answerable cases, so one-or-two-case differences are noise. See [retrieval_results.md](retrieval_results.md) for the baseline and rejected experiments.
+
 ## Offline run
 
 | Measure | Result |
@@ -99,7 +111,7 @@ Only trips drafted in both runs are listed: `jaipur-01`, `jaipur-02`, `jaipur-03
 
 The lexicon was kept because it improved fixture answerable hits from 14/16 to 16/16 without increasing the wrong-answer rate; the real-index wrong-answer rate was unchanged. The limits are large: the cases are written against made-up fixture passages, so the real-index column mostly shows that those fixture questions are not real guide questions; keyword containment is a crude proxy for correctness; closest answers count as answered for precision even though they may not fully answer; and no model-generated answers were measured.
 
-## Single pipeline vs multi-agent
+## Team review versus the standard pipeline
 
 Team review is evaluated with the same whole-trip script in live mode only:
 
@@ -109,11 +121,18 @@ Team review is evaluated with the same whole-trip script in live mode only:
 
 It writes `eval/results_multi_agent.json` (not committed). Each row records the agents that ran or were skipped, proposals per agent, editor applied/skipped decisions, detected conflicts, whether the plan changed, checks/estimate/travel before and after, tokens and calls per agent, seconds and whether the run fell back to the standard draft. When workflow results exist for the same trips, the report prints a "Single pipeline vs team review" table over only the trips drafted by both, marks a winner only where the difference is clear, and reports fallback rate and cost per plan.
 
-| Metric | workflow | team review | Clearly better |
-|---|---:|---:|---|
-| not yet run live | - | - | - |
+The saved stress-trip run used `eval/trips_stress.json` and produced `eval/results_llm_trips_stress.json` for the standard workflow and `eval/results_multi_agent_trips_stress.json` for team review. Only 4 trips drafted under both planners, below the 12-shared-trip threshold, so the table reports "not enough trips" instead of naming a winner.
 
-Limits: the sample is small, cached answers hide timing and tokens, parallel agent calls are serialised by provider pacing, interest coverage is biased toward the rules lexicon, and few trips may offer a change the reviewers can safely make. Team review is three model-driven agents with separate tools, a deterministic router, budgets and a fallback; it is not autonomous.
+| Trip | Workflow checks at end | Workflow first draft | Workflow estimate/budget | Workflow tokens | Workflow seconds | Team checks at end | Team first draft | Team estimate/budget | Team tokens | Team seconds | Team proposals made/applied/skipped |
+|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| stress-budget-chennai | fail (6/7) | no | 1.18 | 12,090 | 62.2 | fail (6/7) | no | 1.17 | 45,272 | 331.3 | 0 / 0 / 0 |
+| stress-budget-goa | pass (7/7) | no | 0.99 | 8,520 | 32.0 | pass (7/7) | no | 0.97 | 27,742 | 181.4 | 0 / 0 / 0 |
+| stress-budget-jaipur | pass (7/7) | no | 1.00 | 9,098 | 61.8 | pass (7/7) | no | 1.00 | 24,669 | 241.1 | 0 / 0 / 0 |
+| stress-outdoor-jaipur | pass (7/7) | yes | 0.18 | 2,115 | 2.9 | pass (7/7) | no | 0.18 | 0 | 120.9 | 0 / 0 / 0 |
+
+Aggregate over those 4 shared trips: both planners passed every check at the end on 3/4 trips; the workflow passed first-draft checks on 1/4 and team review on 0/4. Mean estimate/budget was 0.84 for the workflow and 0.83 for team review; mean tokens per drafted trip were 7,956 versus 24,421; mean seconds per trip were 39.7 versus 218.6. The budget and logistics reviewers proposed nothing on the trips that finished, so there were no proposals to apply or skip.
+
+Two limits matter for reading this table. In the saved stress runs, stop costs were still flat per kind, so cheaper same-kind alternatives rarely existed for the budget reviewer to propose. The stops also lacked coordinates, so travel legs could not be measured and logistics travel checks reported "travel times not checked" rather than finding route problems. Team review is three model-driven agents with separate tools, a deterministic router, budgets and a fallback; it is not autonomous.
 
 ## Planner metrics
 
@@ -175,6 +194,12 @@ Both settings were run offline on the 18-trip dataset; 16 trips drafted under bo
 | Swaps rejected per plan | 0.00 | 0.00 | not scored |
 
 The rules critic applied 2 swaps across the 16 plans and rejected none; every edited plan kept all checks passing. It clearly raised interest coverage over `off`, while the other metrics did not separate clearly at this sample size.
+
+## Blind review
+
+`scripts/make_review_sheet.py` builds a blind sheet and `scripts/score_review.py` scores the filled choices without printing the key. The saved sheet covered 10 trips with one reviewer; the scorer reported Rules preferred 1, LLM preferred 4, Tie 5 and Unscored trips 0.
+
+Limits: the sample is small, ties are common, there was only one reviewer, the sheet came from earlier runs rather than the latest code, and the result cannot show whether the two planners could be told apart reliably.
 
 ## Pacing, selection and token budget
 
