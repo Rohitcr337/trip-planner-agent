@@ -26,6 +26,7 @@ export default function MapView({ draft, cityCenter, selectedDay }) {
   const days = draft?.days ?? [];
   const [showAll, setShowAll] = useState(false);
   const [tileError, setTileError] = useState(false);
+  const [tileAttempt, setTileAttempt] = useState(0);
 
   useEffect(() => {
     setShowAll(false);
@@ -79,8 +80,9 @@ export default function MapView({ draft, cityCenter, selectedDay }) {
       <div role="region" aria-label={regionLabel} className="relative mt-4 h-[340px] overflow-hidden rounded-card sm:h-[400px]">
         <MapContainer center={center} zoom={12} scrollWheelZoom className="h-full w-full">
           <TileLayer
+            key={tileAttempt}
             attribution="&copy; <a href=&quot;https://www.openstreetmap.org/copyright&quot;>OpenStreetMap</a> contributors"
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             eventHandlers={{ tileerror: () => setTileError(true) }}
           />
           <MapViewport points={points} center={center} />
@@ -106,7 +108,21 @@ export default function MapView({ draft, cityCenter, selectedDay }) {
             <Polyline key={route.key} positions={route.positions} pathOptions={{ color: "var(--color-primary)", weight: 3, opacity: 0.75 }} />
           ))}
         </MapContainer>
-        {tileError && <p className="absolute inset-x-3 bottom-3 z-[500] rounded-control bg-surface/95 p-3 text-center text-small text-warning shadow-1"><Info aria-hidden="true" className="mr-2 inline size-4" />Map tiles could not load. Check your connection and reload to see the map.</p>}
+        {tileError && (
+          <div role="status" className="absolute inset-x-3 bottom-3 z-[500] flex flex-wrap items-center justify-center gap-2 rounded-control bg-surface/95 p-3 text-center text-small text-warning shadow-1">
+            <span><Info aria-hidden="true" className="mr-1.5 inline size-4" />Map tiles could not load. Check your connection and try again.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setTileError(false);
+                setTileAttempt((attempt) => attempt + 1);
+              }}
+              className="inline-flex min-h-11 items-center rounded-control border border-border-strong bg-surface px-3 text-caption font-semibold text-text hover:bg-surface-muted"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         {routes.length > 0 && <p className="pointer-events-none absolute bottom-3 left-3 z-[500] rounded-control bg-surface/90 px-3 py-2 text-caption text-text-muted shadow-1">Lines show stop order, not road routes.</p>}
       </div>
 

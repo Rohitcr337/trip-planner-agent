@@ -82,11 +82,19 @@ describe("MapView", () => {
     expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
-  it("shows a calm tile error and an empty state without extra notes", () => {
+  it("uses the direct OpenStreetMap tile URL, shows attribution, and retries by remounting the tile layer", () => {
     const { rerender } = render(<MapView draft={draft} cityCenter={center} selectedDay={1} />);
-    fireEvent.click(screen.getByText("Simulate tile error"));
+    const firstLayer = screen.getByText("Simulate tile error");
+    expect(firstLayer.getAttribute("data-url")).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    expect(firstLayer.getAttribute("data-attribution")).toContain("OpenStreetMap");
+    fireEvent.click(firstLayer);
     expect(screen.getByText(/Map tiles could not load/)).toBeTruthy();
     expect(screen.getByRole("list", { name: "Places for day 1" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText(/Map tiles could not load/)).toBeNull();
+    expect(screen.getByText("Simulate tile error")).not.toBe(firstLayer);
+
     rerender(<MapView draft={null} cityCenter={center} selectedDay={null} />);
     expect(screen.getByRole("region", { name: "Destination map" })).toBeTruthy();
     expect(screen.getByText("No stops were included for this day.")).toBeTruthy();

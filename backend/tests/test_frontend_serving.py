@@ -52,7 +52,17 @@ def test_security_headers_are_added_to_frontend_and_api_responses(tmp_path, monk
         assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
         assert response.headers["x-frame-options"] == "DENY"
         csp = response.headers["content-security-policy"]
+        directives = {
+            part.strip().split()[0]: part.strip().split()[1:]
+            for part in csp.split(";")
+            if part.strip()
+        }
         assert "default-src 'self'" in csp
-        assert "https://tile.openstreetmap.org" in csp
+        assert directives["img-src"] == [
+            "'self'",
+            "data:",
+            "https://tile.openstreetmap.org",
+            "https://*.tile.openstreetmap.org",
+        ]
+        assert "*" not in directives["img-src"]
         assert "style-src 'self' 'unsafe-inline'" in csp
-        assert "img-src 'self' data:" in csp
