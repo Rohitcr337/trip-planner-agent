@@ -1,4 +1,4 @@
-import { formatDate, formatInr, plainLanguage } from "./format.js";
+import { formatDate, formatInr, plainLanguage, visibleArea, visibleStopNote } from "./format.js";
 
 const TIME_SLOTS = { morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
 const CALENDAR_TIMES = { morning: "09:00", afternoon: "13:00", evening: "18:00" };
@@ -30,12 +30,13 @@ export function itineraryText(request = {}, result = {}) {
     (day.stops || []).forEach((stop, index) => {
       lines.push(`${index + 1}. ${slotLabel(stop.time_slot)}: ${stop.name}`);
       const details = [
-        stop.area,
+        visibleArea(stop.area, destination),
         formatDuration(stop.duration_minutes),
         stop.est_cost_inr === null || stop.est_cost_inr === undefined ? "" : `${formatInr(stop.est_cost_inr)} est.`,
       ].filter(Boolean).join(" · ");
       if (details) lines.push(`   ${details}`);
-      if (stop.notes) lines.push(`   ${plainLanguage(stop.notes)}`);
+      const note = visibleStopNote(stop.notes);
+      if (note) lines.push(`   ${plainLanguage(note)}`);
     });
     lines.push("");
   });

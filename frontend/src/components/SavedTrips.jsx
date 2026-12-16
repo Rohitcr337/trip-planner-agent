@@ -65,6 +65,7 @@ export default function SavedTrips({ tripId, navigate }) {
   const [trip, setTrip] = useState(null);
   const [center, setCenter] = useState(null);
   const [demoMode, setDemoMode] = useState(false);
+  const [selectedDay, setSelectedDay] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(null);
@@ -81,7 +82,7 @@ export default function SavedTrips({ tripId, navigate }) {
   } : null;
 
   async function load() {
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setSelectedDay(null);
     const optionsResult = await fetchOptions();
     setDemoMode(optionsResult.ok ? optionsResult.options?.demo_mode === true : false);
     const response = tripId ? await fetchTrip(tripId) : await listTrips();
@@ -132,10 +133,10 @@ export default function SavedTrips({ tripId, navigate }) {
           <PlanSummary request={trip.request || {}} result={detailResult} readOnly />
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
             <div className="min-w-0">
-              <ItineraryTimeline draft={trip.draft} costsAreEstimates={true} status="complete" />
+              <ItineraryTimeline draft={trip.draft} costsAreEstimates={true} status="complete" selectedDay={selectedDay} onSelectDay={setSelectedDay} />
             </div>
             <div className="lg:sticky lg:top-6 lg:self-start">
-              {center ? <MapView draft={trip.draft} cityCenter={center} /> : <p role="status" className="rounded-card bg-surface p-4 text-small text-text-muted">Map location is unavailable for this destination.</p>}
+              {center ? <MapView draft={trip.draft} cityCenter={center} selectedDay={selectedDay} /> : <p role="status" className="rounded-card bg-surface p-4 text-small text-text-muted">Map location is unavailable for this destination.</p>}
             </div>
           </div>
           <button type="button" onClick={() => { setDeleteError(""); setDeleting(trip); }} className="min-h-11 rounded-control border border-danger px-4 text-small font-semibold text-danger">Delete trip</button>

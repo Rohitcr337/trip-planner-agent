@@ -88,7 +88,7 @@ describe("App", () => {
     expect(screen.getByText("Costs are estimates.")).toBeTruthy();
     expect(screen.getByText("Fits your budget")).toBeTruthy();
     expect(screen.getAllByRole("heading", { name: "Jaipur" }).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Rs 2,500/)).toBeTruthy();
+    expect(screen.getByText(/₹2,500/)).toBeTruthy();
     expect(screen.queryByText("Revisions: 0")).toBeNull();
     expect(screen.queryByRole("button", { name: "Plan details" })).toBeNull();
     expect(screen.getByText("1 stop is not in our guides")).toBeTruthy();
@@ -157,7 +157,7 @@ describe("App", () => {
     }));
     render(<App />);
     await fillAndSubmit();
-    expect(await screen.findByText(/estimated minimum of INR 1,300/)).toBeTruthy();
+    expect(await screen.findByText(/estimated minimum of ₹1,300/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
     expect(screen.getByText("No itinerary was drafted")).toBeTruthy();
   });

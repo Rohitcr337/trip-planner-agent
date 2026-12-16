@@ -43,7 +43,7 @@ describe("saved trips", () => {
     signedIn();
     await openTrips();
     expect(await screen.findByRole("heading", { name: trip.title })).toBeTruthy();
-    expect(screen.getByText(/Rs 2,000 against Rs 10,000/)).toBeTruthy();
+    expect(screen.getByText(/₹2,000 against ₹10,000/)).toBeTruthy();
     expect(screen.getByText(/2 days/)).toBeTruthy();
     expect(screen.queryByText("Sample plan")).toBeNull();
     expect(listTrips).toHaveBeenCalled();

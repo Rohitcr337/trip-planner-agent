@@ -74,9 +74,11 @@ function Planner() {
   const [avoid, setAvoid] = useState([]);
   const [swapCount, setSwapCount] = useState(0);
   const [askGuideEnabled, setAskGuideEnabled] = useState(true);
+  const [selectedDay, setSelectedDay] = useState(null);
   const controllerRef = useRef(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(() => { setSelectedDay(null); }, [plan.result]);
 
   const requestKey = (request) => JSON.stringify({
     destination: request?.destination,
@@ -208,11 +210,11 @@ function Planner() {
               {plan.result && (
                 <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
                   <div className="min-w-0 space-y-8">
-                    <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} status={plan.status} onSwap={plan.result ? swapStop : undefined} />
+                    <ItineraryTimeline draft={plan.result.draft} costsAreEstimates={plan.result.costs_are_estimates === true} status={plan.status} onSwap={plan.result ? swapStop : undefined} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
                     {askGuideEnabled && <AskGuidePanel destination={plan.request?.destination || plan.result?.draft?.city} />}
                   </div>
                   <div className="lg:sticky lg:top-6 lg:self-start">
-                    <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={plan.result.city_center} />
+                    <MapView key={plan.result.draft?.city} draft={plan.result.draft} cityCenter={plan.result.city_center} selectedDay={selectedDay} />
                   </div>
                 </div>
               )}

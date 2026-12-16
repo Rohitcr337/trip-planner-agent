@@ -96,7 +96,7 @@ def test_fake_plan_uses_unique_items_and_city_costs_for_each_style(style, expect
         else:
             expected_cost = COSTS["typical_entry_fee_low"]
         assert stop["est_cost_inr"] == expected_cost
-        assert "Offline sample" in stop["notes"]
+        assert stop["notes"] == ""
     assert next(stop for stop in stops if stop["name"] == "Baga Beach")["area"] == "North Goa"
     assert next(stop for stop in stops if stop["name"] == "Fort Aguada")["area"] == "Bardez"
 

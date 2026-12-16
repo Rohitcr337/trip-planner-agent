@@ -874,7 +874,7 @@ class FakeModel:
                     "time_slot": time_slot,
                     "duration_minutes": 60 if is_food else 90,
                     "est_cost_inr": cost,
-                    "notes": "Offline sample based on the retrieved passage; verify current details.",
+                    "notes": "",
                     "outdoor": outdoor,
                     "passage_ids": [passage_index + 1],
                     "excerpt": _truncate_excerpt(description),

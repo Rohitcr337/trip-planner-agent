@@ -13,13 +13,22 @@ describe("ItineraryTimeline", () => {
     expect(screen.getByRole("heading", { name: "Day 1", level: 3 })).toBeTruthy();
     expect(screen.getByText("1 Dec 2026")).toBeTruthy();
     const card = screen.getByRole("article", { name: "Amber Fort" });
-    for (const text of ["Morning", "Amer", "1h 30m", "Rs 500 est.", "Check opening times."]) {
+    for (const text of ["Morning", "Amer", "1h 30m", "₹500 est.", "Check opening times."]) {
       expect(within(card).getByText(text)).toBeTruthy();
     }
-    expect(screen.getByText("Rs 600", { exact: false })).toBeTruthy();
+    expect(screen.getByText("₹600", { exact: false })).toBeTruthy();
     expect(screen.getByText("Weather is unavailable.")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Weather for day 1" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Planning notes" })).toBeTruthy();
+  });
+
+  it("hides sample notes and destination-equal areas", () => {
+    const quiet = { ...stop, name: "Quiet Fort", notes: "Offline sample based on the retrieved passage; verify current details.", area: "Jaipur" };
+    const blank = { ...stop, name: "Blank Note", notes: "", area: "" };
+    render(<ItineraryTimeline draft={{ ...draft, days: [{ ...draft.days[0], stops: [quiet, blank] }] }} status="complete" />);
+    expect(screen.queryByText(/Offline sample/)).toBeNull();
+    expect(within(screen.getByRole("article", { name: "Quiet Fort" })).queryByText("Jaipur")).toBeNull();
+    expect(within(screen.getByRole("article", { name: "Blank Note" })).queryByText("Amer")).toBeNull();
   });
 
   it("shows accessible rain and dry forecasts with temperatures and rainfall", () => {
@@ -49,7 +58,7 @@ describe("ItineraryTimeline", () => {
     expect(screen.getByText(excerpt)).toBeTruthy();
     expect(screen.queryByText(detailed.passage_text)).toBeNull();
     rerender(<ItineraryTimeline draft={{ ...draft, days: [{ ...draft.days[0], stops: [{ ...detailed, excerpt: "A".repeat(200) + " hidden tail" }] }] }} status="complete" />);
-    expect(screen.getByText("A".repeat(200))).toBeTruthy();
+    expect(screen.getByText(`${"A".repeat(200)}…`)).toBeTruthy();
     expect(screen.queryByText(/hidden tail/)).toBeNull();
   });
 
@@ -66,7 +75,8 @@ describe("ItineraryTimeline", () => {
 
   it("links out to each source with descriptive text and safe new-tab attributes", () => {
     render(<ItineraryTimeline draft={draft} status="complete" />);
-    const link = screen.getByRole("link", { name: /From the travel guide, Wikivoyage/ });
+    const link = screen.getByRole("link", { name: "Wikivoyage travel guide (opens in a new tab)" });
+    expect(link.textContent).toContain("Wikivoyage");
     expect(link.getAttribute("href")).toBe(source.source_url);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");

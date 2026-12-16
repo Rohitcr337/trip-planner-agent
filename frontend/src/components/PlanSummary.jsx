@@ -1,4 +1,4 @@
-import { CalendarDays, TriangleAlert, Users } from "lucide-react";
+import { CalendarDays, TriangleAlert } from "lucide-react";
 import { formatDate, formatInr, plainLanguage, weatherUnavailableReason } from "../format.js";
 import SavePlanActions from "./SavePlanActions.jsx";
 import ShareMenu from "./ShareMenu.jsx";
@@ -109,7 +109,6 @@ export default function PlanSummary({ request = {}, result = null, formChanged =
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-text-muted">
               <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true" />{days.length || request.days || "—"} days</span>
               <span>{dateRange(result?.draft ? { ...request, draft: result.draft } : request)}</span>
-              {request.with_children && <span className="inline-flex items-center gap-1.5"><Users size={15} aria-hidden="true" />Family-friendly</span>}
             </div>
             {(chips.length > 0 || teamReviewed(result)) && (
               <div className="mt-3 flex flex-wrap gap-2">
@@ -149,7 +148,7 @@ export default function PlanSummary({ request = {}, result = null, formChanged =
           </dl>
         )}
         {!readOnly && result?.draft && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+          <div className="mt-6 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
             <SavePlanActions request={request} result={result} formChanged={formChanged} />
             {result.draft.days?.length > 0 && <ShareMenu plan={result} />}
           </div>

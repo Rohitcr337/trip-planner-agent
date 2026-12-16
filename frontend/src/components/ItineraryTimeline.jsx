@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CalendarDays, CloudRain, ExternalLink, Info, MapPin, Repeat, Sun, Thermometer, TriangleAlert } from "lucide-react";
-import { formatDate, formatInr, plainLanguage } from "../format.js";
+import { formatDate, formatInr, guideQuote, plainLanguage, visibleArea, visibleStopNote } from "../format.js";
 
 const SLOTS = { morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
 const formatTimeSlot = (slot) => SLOTS[slot] || slot || "Any time";
@@ -49,33 +49,34 @@ function StopGuide({ stop }) {
       </p>
     );
   }
+  const guideName = source.source_name || "Wikivoyage";
   const guideLink = href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-caption font-semibold text-primary underline underline-offset-2 hover:text-primary-hover">
-      From the travel guide, {source.source_name || "Wikivoyage"}
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${guideName} travel guide (opens in a new tab)`} className="mt-2 inline-flex items-center gap-1.5 text-caption font-semibold text-primary underline underline-offset-2 hover:text-primary-hover">
+      {guideName}
       <ExternalLink aria-hidden="true" className="size-4" />
-      <span className="sr-only">(opens in a new tab)</span>
     </a>
   ) : (
-    <p className="mt-2 text-caption text-text-muted">From the travel guide, {source.source_name || "Wikivoyage"}.</p>
+    <p className="mt-2 text-caption text-text-muted">{guideName} travel guide.</p>
   );
   if (!stop.excerpt) return <div className="mt-4">{guideLink}</div>;
-  const quote = stop.excerpt.length > 200 ? stop.excerpt.slice(0, 200) : stop.excerpt;
   return (
     <figure className="mt-4">
-      <blockquote className="line-clamp-2 border-l-2 border-primary pl-3 text-small text-text-muted">{plainLanguage(quote)}</blockquote>
+      <blockquote className="line-clamp-2 border-l-2 border-primary pl-3 text-small text-text-muted">{plainLanguage(guideQuote(stop.excerpt))}</blockquote>
       {guideLink}
     </figure>
   );
 }
 
-function StopCard({ stop, index, swapping, onSwap }) {
+function StopCard({ stop, index, swapping, onSwap, destination }) {
+  const area = visibleArea(stop.area, destination);
+  const note = visibleStopNote(stop.notes);
   return (
     <article aria-label={stop.name} className="animate-enter rounded-card bg-surface p-4 shadow-1 motion-reduce:animate-fade sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-caption font-semibold uppercase tracking-wide text-text-muted">{formatTimeSlot(stop.time_slot)}</p>
           <h4 className="mt-1 break-words text-h3">{stop.name}</h4>
-          <p className="mt-1 break-words text-small text-text-muted">{stop.area}</p>
+          {area && <p className="mt-1 break-words text-small text-text-muted">{area}</p>}
         </div>
         <div className="shrink-0 text-right text-small">
           <p className="tabular-nums">{formatDuration(stop.duration_minutes)}</p>
@@ -90,7 +91,7 @@ function StopCard({ stop, index, swapping, onSwap }) {
       )}
 
       <StopGuide stop={stop} />
-      {stop.notes && <p className="mt-4 text-small text-text-muted">{plainLanguage(stop.notes)}</p>}
+      {note && <p className="mt-4 text-small text-text-muted">{plainLanguage(note)}</p>}
 
       {onSwap && (
         <button type="button" disabled={swapping} onClick={() => onSwap(stop.name)} aria-label={`Swap ${stop.name} for another place`} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-small font-semibold text-text hover:bg-surface-muted disabled:cursor-wait disabled:opacity-60">
@@ -101,7 +102,7 @@ function StopCard({ stop, index, swapping, onSwap }) {
   );
 }
 
-function DaySection({ day, swapping, onSwap }) {
+function DaySection({ day, swapping, onSwap, destination }) {
   return (
     <section id={`day-${day.day}`} aria-labelledby={`day-${day.day}-heading`} className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
@@ -122,7 +123,7 @@ function DaySection({ day, swapping, onSwap }) {
           {day.stops.map((stop, index) => (
             <li key={`${day.day}-${index}`} className="relative">
               <span aria-label={`Stop ${index + 1}`} className="absolute -left-[2.15rem] top-5 inline-flex size-7 items-center justify-center rounded-pill bg-primary text-caption font-semibold text-on-primary sm:-left-[2.4rem]">{index + 1}</span>
-              <StopCard stop={stop} index={index} swapping={swapping} onSwap={onSwap} />
+              <StopCard stop={stop} index={index} swapping={swapping} onSwap={onSwap} destination={destination} />
             </li>
           ))}
         </ol>
@@ -133,8 +134,9 @@ function DaySection({ day, swapping, onSwap }) {
   );
 }
 
-export default function ItineraryTimeline({ draft, status = "idle", unresolved = [], costsAreEstimates = false, onSwap, swapping = false }) {
-  const [activeDay, setActiveDay] = useState(draft?.days?.[0]?.day);
+export default function ItineraryTimeline({ draft, status = "idle", unresolved = [], costsAreEstimates = false, onSwap, swapping = false, selectedDay, onSelectDay }) {
+  const [internalDay, setInternalDay] = useState(draft?.days?.[0]?.day);
+  const activeDay = selectedDay ?? internalDay ?? draft?.days?.[0]?.day;
   if (!draft) {
     if (status === "planning") {
       return (
@@ -167,7 +169,8 @@ export default function ItineraryTimeline({ draft, status = "idle", unresolved =
   if (!draft.days?.length) return <p role="status" className="rounded-card bg-surface p-6 text-small text-text-muted">No itinerary was drafted</p>;
 
   const scrollToDay = (day) => {
-    setActiveDay(day.day);
+    setInternalDay(day.day);
+    onSelectDay?.(day.day);
     document.getElementById(`day-${day.day}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   };
 
@@ -185,7 +188,7 @@ export default function ItineraryTimeline({ draft, status = "idle", unresolved =
         </nav>
       )}
       <div className="space-y-12">
-        {draft.days.map((day) => <DaySection key={day.day} day={day} swapping={swapping} onSwap={onSwap} />)}
+        {draft.days.map((day) => <DaySection key={day.day} day={day} swapping={swapping} onSwap={onSwap} destination={draft.city} />)}
       </div>
       <div className="mt-8 flex flex-wrap items-baseline justify-between gap-3 rounded-card bg-surface p-4 shadow-1 sm:p-6">
         <p className="text-h3 tabular-nums">{formatInr(draft.total_est_cost_inr)} <span className="text-small font-normal text-text-muted">estimate</span></p>

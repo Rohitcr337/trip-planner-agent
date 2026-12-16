@@ -44,7 +44,7 @@ describe("PlanSummary heads-up", () => {
     render(<PlanSummary request={{ ...request, diet: "vegetarian" }} result={attention} readOnly />);
     const block = headsUp();
     for (const text of [
-      "Over budget by Rs 2,000",
+      "Over budget by ₹2,000",
       "1 stop is not in our guides",
       "A forecast is not available for those dates.",
       "Our guides list few vegetarian-specific places here; check menus before you go.",
@@ -62,5 +62,10 @@ describe("PlanSummary heads-up", () => {
     const reviewed = { ...result, multi_agent: { mode: "multi_agent", agent_status: "completed" } };
     render(<PlanSummary request={request} result={reviewed} readOnly />);
     expect(screen.getByText("Reviewed for budget and routes")).toBeTruthy();
+  });
+
+  it("shows Family-friendly once when children are included", () => {
+    render(<PlanSummary request={{ ...request, with_children: true }} result={result} readOnly />);
+    expect(screen.getAllByText("Family-friendly")).toHaveLength(1);
   });
 });

@@ -32,10 +32,22 @@ describe("itineraryText", () => {
     expect(text).toContain("Costs are estimates.");
     expect(text).toContain("Day 1 — 28 Feb 2027");
     expect(text).toContain("1. Morning: Amer Fort");
-    expect(text).toContain("Amer · 2h 0m · Rs 1,200 est.");
+    expect(text).toContain("Amer · 2h 0m · ₹1,200 est.");
     expect(text).toContain("Arrive early.");
     expect(text).toContain("Day 2 — 1 Mar 2027");
-    expect(text).toContain("Total estimate: Rs 4,200");
+    expect(text).toContain("Total estimate: ₹4,200");
+  });
+  it("omits sample notes and destination-equal areas", () => {
+    const quiet = {
+      draft: {
+        city: "Jaipur",
+        total_est_cost_inr: 100,
+        days: [{ day: 1, date: "2027-02-28", stops: [{ name: "Fort", area: "Jaipur", time_slot: "morning", duration_minutes: 60, est_cost_inr: 100, notes: "Offline sample based on the retrieved passage" }] }],
+      },
+    };
+    const text = itineraryText(request, quiet);
+    expect(text).not.toContain("Offline sample");
+    expect(text).toContain("1h 0m · ₹100 est.");
   });
 });
 
