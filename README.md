@@ -48,8 +48,8 @@ The critic and editor are a reflection stage inside the verified workflow, not a
 - Email and password accounts with hashed passwords and bearer-token sessions.
 - Saved trips with a draft-to-approved flow: save a plan, approve it, list, reopen and delete trips private to their owner. In demo mode, signed-in visitors can save sample plans, which are labelled as samples.
 - Live planning requires login and has per-user daily allowances; demo mode stays open.
-- React UI with progress streaming, plan summary, map, citations, heads-up notes, stop swapping, share/copy/print/calendar export, remembered form preferences and an adjustable Focus/Three-columns layout.
-- Timeline controls include By day/All days, Comfortable/Compact density, expand/collapse all, collapsible stop cards and day load labels.
+- React UI with progress streaming, plan summary, map, citations, heads-up notes, stop swapping, share/copy/print/calendar export, remembered form preferences and a three-column planner with draggable column dividers and layout presets.
+- The timeline lists every day under sticky, wrapping day chips with stop counts and total time; stop cards always show their guide quote, source link and swap action.
 
 The planning result identifies the provider used for its final draft, and the whole-trip evaluation reports the share of stop names that could not be supported by retrieved passages. Offline figures verify the sample planning path and reporting; they do not measure live model quality.
 
