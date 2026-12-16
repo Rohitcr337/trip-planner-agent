@@ -33,6 +33,18 @@ FOOD_CANDIDATE_WORDS = (
     "food stalls", "sweet shop", "sweets", "thali", "dhaba", "street food",
 )
 
+DEMONYM_WORDS = frozenset({
+    "goan", "indian", "rajasthani", "tamil", "konkani", "portuguese",
+    "british", "french", "mughal", "northern", "southern", "eastern",
+    "western", "central", "local", "traditional", "famous", "popular",
+})
+
+FOOD_NAME_WORDS = (
+    "thali", "biryani", "dosa", "idli", "vada", "sambar", "curry",
+    "kebab", "ghewar", "kachori", "feni", "seafood", "cafe", "restaurant",
+    "shack", "bakery", "sweets",
+)
+
 MEAT_WORDS = frozenset({
     "chicken", "mutton", "lamb", "beef", "pork", "fish", "prawn", "shrimp",
     "crab", "seafood", "egg", "kebab",

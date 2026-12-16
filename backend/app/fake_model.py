@@ -11,8 +11,9 @@ from backend.app.itinerary import kind_from_name, kind_from_section
 from backend.app.itinerary import MAX_PROMPT_PASSAGE_CHARS
 from backend.app.costs import stop_cost
 from backend.app.candidate_rules import (
-    EXCLUDE_NAME_WORDS, FAMILY_WORDS, FOOD_CANDIDATE_WORDS, MEAT_WORDS,
-    NIGHTLIFE_WORDS, canonical_interests, contains_any_word, interest_score,
+    DEMONYM_WORDS, EXCLUDE_NAME_WORDS, FAMILY_WORDS, FOOD_CANDIDATE_WORDS,
+    FOOD_NAME_WORDS, MEAT_WORDS, NIGHTLIFE_WORDS, canonical_interests,
+    contains_any_word, interest_score,
 )
 
 
@@ -127,7 +128,7 @@ def _valid_name(value: str, city: str) -> str | None:
     if not 1 <= len(words) <= 6 or name.casefold() == city.casefold():
         return None
     folded_name = name.casefold()
-    if folded_name in NON_ATTRACTION_NAMES:
+    if folded_name in NON_ATTRACTION_NAMES or folded_name in DEMONYM_WORDS:
         return None
     if len(words) == 2 and words[0].casefold() in CITY_DIRECTION_WORDS:
         if words[1].casefold() in {"jaipur", "chennai", "goa"}:
@@ -214,6 +215,7 @@ def _passage_items(passage: dict[str, Any], passage_index: int, city: str, allow
                 "description": description,
                 "passage_index": passage_index,
                 "passage": passage,
+                "list_item": True,
             })
     if not items and not has_item_separator:
         items = _fallback_candidates(text, city, passage_index, passage, allow_thin=allow_thin)
@@ -315,6 +317,11 @@ def _named_place_candidates(
             kind = section_kind or kind_from_name(f"{name} {description}")
             if kind is None or (kind == "food" and not include_food):
                 continue
+            if kind == "food" and not (
+                _name_has_food_word(name)
+                or (section.casefold() in {"eat", "drink"} and len(name.split()) >= 2)
+            ):
+                continue
             name_key = _normalise_place_name(name)
             if not name_key or name_key in seen_names:
                 continue
@@ -365,6 +372,23 @@ def _candidate_is_food(candidate: dict[str, Any]) -> bool:
     text = _candidate_preference_text(candidate)
     kind = candidate.get("kind") or kind_from_name(text)
     return kind == "food"
+
+
+def _name_has_food_word(name: str) -> bool:
+    words = re.findall(r"[a-z]+", name.casefold())
+    return any(
+        word in FOOD_NAME_WORDS
+        or (word.endswith("s") and word[:-1] in FOOD_NAME_WORDS)
+        for word in words
+    )
+
+
+def _acceptable_food_name(name: str, item: dict[str, Any]) -> bool:
+    if _name_has_food_word(name):
+        return True
+    passage = item.get("passage") or {}
+    section = clean_text(str(passage.get("section") or "").split(" > ")[-1]).casefold()
+    return bool(item.get("list_item")) and section in {"eat", "drink"} and len(name.split()) >= 2
 
 
 def build_candidate_pool(
@@ -455,10 +479,13 @@ def build_candidate_pool(
         if passage_id is None:
             continue
         section = str(passage.get("section") or "")
+        kind = item.get("kind_override") or kind_from_section(section)
+        if kind == "food" and not _acceptable_food_name(name, item):
+            continue
         candidate = {
             "id": len(result) + 1,
             "name": name,
-            "kind": item.get("kind_override") or kind_from_section(section),
+            "kind": kind,
             "description": description,
             "excerpt": description,
             "area": _area_from_passage(description, city),

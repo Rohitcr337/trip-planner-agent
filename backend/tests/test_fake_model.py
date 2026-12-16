@@ -467,3 +467,62 @@ def test_eat_passage_prose_can_yield_a_four_word_food_description():
     }, 0, "Chennai")
     assert items
     assert all(item["name"].casefold().endswith("restaurants") for item in items)
+
+
+@pytest.mark.parametrize("name", [
+    "Goan", "Indian", "Rajasthani", "Tamil", "Konkani", "Portuguese",
+    "British", "French", "Mughal", "Northern", "Southern", "Eastern",
+    "Western", "Central", "Local", "Traditional", "Famous", "Popular",
+])
+def test_demonym_and_bare_adjective_names_are_rejected(name):
+    assert _valid_name(name, "Goa") is None
+
+
+def _food_pool_passage(items, section="Eat", source="food"):
+    body = "\n".join(f"- {name} — {description}" for name, description in items)
+    return {
+        "text": body,
+        "section": section,
+        "source_name": source,
+        "source_url": f"https://example.test/{source}",
+    }
+
+
+def test_food_candidates_skip_bare_names_and_take_the_next_item():
+    passage = _food_pool_passage([
+        ("Goan", "A lively spot famous for Goan cuisine and local snacks."),
+        ("Strand", "A quiet stretch of sand near the water for swimming."),
+        ("Coastal Kitchen", "Serves fresh seafood and local dishes throughout the day."),
+    ])
+    candidates = build_candidate_pool([], [passage], [passage], "Goa", ["food"])
+    names = [candidate["name"] for candidate in candidates]
+    assert "Coastal Kitchen" in names
+    assert "Goan" not in names
+    assert "Strand" not in names
+
+
+def test_food_name_words_make_a_candidate_acceptable_without_a_list_item():
+    passage = {
+        "text": "Goa has many places to eat well. The Goan Cafe serves breakfast "
+                "and snacks to visitors every morning.",
+        "section": "Eat",
+        "source_name": "food",
+        "source_url": "https://example.test/food",
+    }
+    candidates = build_candidate_pool([], [passage], [passage], "Goa", ["food"])
+    names = [candidate["name"] for candidate in candidates]
+    assert any(
+        "restaurant" in name.casefold() or "cafe" in name.casefold()
+        for name in names
+    )
+
+
+def test_food_override_needs_a_food_name_outside_eat_sections():
+    see = _food_pool_passage([
+        ("Goan Cafe", "Serves breakfast at a popular cafe every morning."),
+        ("Seaside", "A relaxing spot near the food stalls for sunset views."),
+    ], section="See", source="see")
+    candidates = build_candidate_pool([see], [], [see], "Goa", ["food"])
+    names = [candidate["name"] for candidate in candidates]
+    assert "Goan Cafe" in names
+    assert "Seaside" not in names

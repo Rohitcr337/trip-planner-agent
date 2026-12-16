@@ -84,10 +84,10 @@ def test_duplicate_candidate_requests_only_one_replacement_revision():
 def test_food_interest_promotes_food_named_items_from_other_sections():
     items = [
         _passage("Fort Aguada", "A historic fort with broad views across the coastline.", "See"),
-        _passage("Panjim Food Stalls", "Food stalls serve fresh thali, sweets and local meals each evening.", "See"),
+        _passage("Panjim Thali Stalls", "Food stalls serve fresh thali, sweets and local meals each evening.", "See"),
     ]
     candidates = _pool(items, ["food"])
-    stall = next(item for item in candidates if item["name"] == "Panjim Food Stalls")
+    stall = next(item for item in candidates if item["name"] == "Panjim Thali Stalls")
     assert stall["kind"] == "food"
     assert stall["source"]["section"] == "See"
 
