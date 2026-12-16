@@ -40,7 +40,7 @@ $env:USE_OSRM = "0"
 
 In a second terminal, run `npm run dev` from `frontend/`. The backend serves `/options` and `/plan`; the latter streams completed steps followed by the checked itinerary. Preview output carries the chip **Preview · sample data**. It is not a live generated plan, and this mode does not contact the model provider.
 
-Leave the start date empty for an offline preview. Providing a date can trigger a weather request. Map tiles are fetched from OpenStreetMap. Pins use only coordinates returned by the backend; with place lookup disabled, the map centres on the returned city centre and shows the place list instead of pins. Enabling `USE_GEOCODING=1` separately permits external place lookups.
+Leave the start date empty for an offline preview. Providing a date can trigger a weather request. Map tiles are fetched from OpenStreetMap. Pins use only coordinates returned by the backend; when no stop has coordinates, the map and place list are hidden, and when place lookup is disabled the map centres on the returned city centre. Enabling `USE_GEOCODING=1` separately permits external place lookups.
 
 The backend allows Vite's default local origins. If using another frontend port, set backend `CORS_ORIGINS` to the exact frontend origin before starting it.
 
@@ -66,15 +66,15 @@ From the repository root:
 
 The plan summary uses `cost_breakdown` for the whole-trip estimate, budget and categories. Incomplete costs are labelled as missing and do not imply that the whole trip fits the budget. Costs are estimates, not live prices. A calm **Heads-up** block appears only when something needs attention, such as an over-budget estimate, stops not backed by the guides, a forecast problem, an unmet preference, unresolved issues or a server notice.
 
-Numbered pins match stop numbers within each day. Dashed lines connect adjacent located stops in order; they are not road routes. The text place list remains available when coordinates or tiles are missing.
+Numbered pins match stop numbers within each day. Dashed lines connect adjacent located stops in order; they are not road routes. When coordinates exist, the text place list remains available alongside the map or when tiles cannot load.
 
 Each stop shows its short guide quote and source links, or a not-in-our-guides note when the guides do not support it.
 
-The destination search uses `/options`; unsupported searches offer only available destinations. Stop swapping and budget re-planning are not implemented yet.
+The destination search uses `/options`; unsupported searches offer only available destinations. Stop swapping replans with the swapped place avoided, and changing the budget in the trip form replans through the same checked flow.
 
 ## Sharing and device preferences
 
-The plan summary has a **Share** menu. **Copy as text** copies a readable day-by-day itinerary. **Print or save as PDF** uses the browser print dialog; the print stylesheet hides controls and shows the plan, data credits and print date. **Add to calendar** downloads an `.ics` file generated in code, only when a start date exists; it creates one local event per stop at 09:00, 13:00 or 18:00 with the stop name, area and estimated cost in the description.
+The plan summary has a **Share** menu. **Copy as text** copies a readable day-by-day itinerary. **Print or save as PDF** uses the browser print dialog; the print stylesheet hides controls and shows the plan, data credits and print date. **Add to calendar** downloads an `.ics` file generated in code, only when a start date exists; it creates one local event per stop at 09:00, 13:00 or 18:00 with the stop name, area and cost (`Free` for zero-cost stops) in the description.
 
 The form has a **Remember my preferences on this device** checkbox. When enabled, it stores only form values in `localStorage` (never tokens or email) and reloads them on the next visit. **Clear** removes the stored values and resets the form.
 
