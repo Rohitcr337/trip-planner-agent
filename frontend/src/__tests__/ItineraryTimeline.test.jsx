@@ -96,6 +96,17 @@ describe("ItineraryTimeline", () => {
     rerender(<ItineraryTimeline draft={{ ...draft, days: [{ ...draft.days[0], stops: [] }] }} status="complete" />);
     expect(screen.getByText("No stops were included for this day.")).toBeTruthy();
   });
+
+  it("shows a muted evening free-time row only when the day has no evening stop", () => {
+    const shortDay = {
+      ...draft,
+      days: [{ ...draft.days[0], stops: [stop, { ...stop, name: "Afternoon Walk", time_slot: "afternoon" }] }],
+    };
+    const { rerender } = render(<ItineraryTimeline draft={shortDay} status="complete" />);
+    expect(screen.getByText("Evening: free time")).toBeTruthy();
+    rerender(<ItineraryTimeline draft={{ ...shortDay, days: [{ ...shortDay.days[0], stops: [...shortDay.days[0].stops, { ...stop, name: "Night Market", time_slot: "evening" }] }] }} status="complete" />);
+    expect(screen.queryByText("Evening: free time")).toBeNull();
+  });
 });
 
 it("does not turn unsafe source URLs into links", () => {

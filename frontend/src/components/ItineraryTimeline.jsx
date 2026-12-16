@@ -119,14 +119,19 @@ function DaySection({ day, swapping, onSwap, destination }) {
       )}
       {!day.weather && day.weather_note && <p className="mt-3 text-small text-text-muted">{plainLanguage(day.weather_note)}</p>}
       {day.stops?.length ? (
-        <ol className="relative mt-6 space-y-4 border-l-2 border-border pl-5 sm:pl-6">
-          {day.stops.map((stop, index) => (
-            <li key={`${day.day}-${index}`} className="relative">
-              <span aria-label={`Stop ${index + 1}`} className="absolute -left-[2.15rem] top-5 inline-flex size-7 items-center justify-center rounded-pill bg-primary text-caption font-semibold text-on-primary sm:-left-[2.4rem]">{index + 1}</span>
-              <StopCard stop={stop} index={index} swapping={swapping} onSwap={onSwap} destination={destination} />
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="relative mt-6 space-y-4 border-l-2 border-border pl-5 sm:pl-6">
+            {day.stops.map((stop, index) => (
+              <li key={`${day.day}-${index}`} className="relative">
+                <span aria-label={`Stop ${index + 1}`} className="absolute -left-[2.15rem] top-5 inline-flex size-7 items-center justify-center rounded-pill bg-primary text-caption font-semibold text-on-primary sm:-left-[2.4rem]">{index + 1}</span>
+                <StopCard stop={stop} index={index} swapping={swapping} onSwap={onSwap} destination={destination} />
+              </li>
+            ))}
+          </ol>
+          {!day.stops.some((stop) => stop.time_slot === "evening") && (
+            <p className="mt-4 text-small text-text-muted">Evening: free time</p>
+          )}
+        </>
       ) : (
         <p className="mt-4 rounded-control bg-surface p-4 text-small text-text-muted">No stops were included for this day.</p>
       )}

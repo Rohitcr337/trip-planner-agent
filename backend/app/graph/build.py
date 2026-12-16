@@ -13,6 +13,7 @@ from backend.app.graph.nodes import (
     draft_node,
     editor_node,
     fetch_node,
+    fill_short_days_node,
     intake,
     locate_node,
     retrieve_node,
@@ -47,6 +48,7 @@ def build_planning_graph():
     """Compile the planning graph. Callers that plan a full trip use this graph."""
     builder = _base_builder()
     builder.add_node("draft_itinerary", draft_node)
+    builder.add_node("fill_short_days", fill_short_days_node)
     builder.add_node("check", check_node)
     builder.add_node("locate", locate_node)
     builder.add_node("revise", revise_node)
@@ -54,14 +56,15 @@ def build_planning_graph():
     builder.add_node("critic", critic_node)
     builder.add_node("editor", editor_node)
     builder.add_edge("fetch", "draft_itinerary")
-    builder.add_edge("draft_itinerary", "locate")
+    builder.add_edge("draft_itinerary", "fill_short_days")
+    builder.add_edge("fill_short_days", "locate")
     builder.add_edge("locate", "check")
     builder.add_conditional_edges(
         "check",
         _route_after_check,
         {"end": "critic", "revise": "revise", "unresolved": "mark_unresolved"},
     )
-    builder.add_edge("revise", "locate")
+    builder.add_edge("revise", "fill_short_days")
     builder.add_edge("critic", "editor")
     builder.add_edge("editor", END)
     builder.add_edge("mark_unresolved", END)

@@ -49,6 +49,17 @@ describe("itineraryText", () => {
     expect(text).not.toContain("Offline sample");
     expect(text).toContain("1h 0m · ₹100 est.");
   });
+  it("does not export the evening free-time row", () => {
+    const short = {
+      draft: {
+        city: "Jaipur",
+        total_est_cost_inr: 100,
+        days: [{ day: 1, date: "2027-02-28", stops: [{ name: "Fort", area: "Amer", time_slot: "morning", duration_minutes: 60, est_cost_inr: 100 }] }],
+      },
+    };
+    expect(itineraryText(request, short)).not.toContain("free time");
+    expect(calendarIcs(request, short, { stamp: new Date("2027-01-01T00:00:00Z") })).not.toContain("free time");
+  });
 });
 
 describe("calendarIcs", () => {

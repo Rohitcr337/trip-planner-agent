@@ -68,4 +68,9 @@ describe("PlanSummary heads-up", () => {
     render(<PlanSummary request={{ ...request, with_children: true }} result={result} readOnly />);
     expect(screen.getAllByText("Family-friendly")).toHaveLength(1);
   });
+
+  it("shows the limited-guide-content line only when the backend marks short days", () => {
+    render(<PlanSummary request={request} result={{ ...result, short_days: true }} readOnly />);
+    expect(screen.getByText("Some days have fewer stops than your pace suggests because our guides have limited content here.")).toBeTruthy();
+  });
 });

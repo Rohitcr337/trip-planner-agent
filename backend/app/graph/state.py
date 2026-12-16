@@ -49,6 +49,9 @@ class TripState(TypedDict):
     # Results from budget, logistics, and source checks for the current draft.
     checks: list[dict]
 
+    # True when a completed draft still has days below the pace target.
+    short_days: bool
+
     # Problems that remain after the revision limit is reached.
     unresolved: list[str]
 

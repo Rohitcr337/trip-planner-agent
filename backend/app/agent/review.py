@@ -12,6 +12,7 @@ from backend.app.agent import agents, proposals as P, settings
 from backend.app.agent.runtime import run_agent
 from backend.app.agent.snapshot import build_snapshot
 from backend.app.checks import run_checks
+from backend.app.day_fill import days_below_target, fill_short_days
 
 
 class ReviewState(TypedDict, total=False):
@@ -124,10 +125,12 @@ def run_team_review(
     """
     started = time.monotonic()
     caller = model_caller or _default_caller()
-    snapshot = build_snapshot(state)
     draft = copy.deepcopy(state.get("draft") or {})
+    draft, _ = fill_short_days(state, draft)
+    review_state = {**state, "draft": draft}
+    snapshot = build_snapshot(review_state)
     original = copy.deepcopy(draft)
-    checks_before = _checks_for(state, draft)
+    checks_before = _checks_for(review_state, draft)
     snapshot["checks"] = checks_before
     gates = review_gates(snapshot)
     events: list[str] = []
@@ -225,7 +228,8 @@ def run_team_review(
             applied = [{"id": item.get("id"), "reason": (item.get("proposal") or {}).get("reason") or ""} for item in ctx.applied]
             skipped = list(ctx.skipped)
             final_draft = ctx.draft
-            checks_after = ctx.checks_current or _checks_for(state, final_draft)
+            final_draft, _ = fill_short_days(state, final_draft)
+            checks_after = _checks_for(state, final_draft)
             ok, why = _final_verification(original, final_draft, checks_before, checks_after)
             editor_record = {
                 "name": "editor",
@@ -289,6 +293,7 @@ def run_team_review(
     return {
         "draft": final_draft,
         "checks": checks_after,
+        "short_days": days_below_target(final_draft, state.get("request") or {}),
         "review": review,
         "trace": trace,
         "events": events,

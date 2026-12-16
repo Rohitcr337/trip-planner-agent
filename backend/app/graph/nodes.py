@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from backend.app.candidate_rules import stop_reasons
 from backend.app.checks import run_checks
 from backend.app.costs import estimate_stop_cost, load_costs, minimum_fixed_cost
+from backend.app.day_fill import fill_short_days as fill_short_days_plan
 from backend.app import critic
 from backend.app.fake_model import (
     _clean_excerpt, build_candidate_pool, excerpt_for_stop,
@@ -949,6 +950,24 @@ def _create_draft(
         raise
     commit_response_cache()
     return validated, candidate_issues
+
+
+def fill_short_days_node(state: TripState) -> TripState:
+    """Fill days below the pace target from unused guide candidates before checks."""
+    t0 = time.perf_counter()
+    draft = state.get("draft")
+    if not isinstance(draft, dict):
+        result = dict(state)
+        _log("fill", "draft", "skipped: no draft", time.perf_counter() - t0)
+        return _record_trace(state, result, "fill short days", trace_log.CODE, "skipped: no draft", t0)
+    filled, info = fill_short_days_plan(state, draft)
+    result = dict(state)
+    result["draft"] = filled
+    result["short_days"] = bool(info.get("still_short"))
+    added = int(info.get("added") or 0)
+    outcome = f"added {added} stop(s)" if added else "no unused guide places fit"
+    _log("fill", str((state.get("request") or {}).get("destination") or ""), outcome, time.perf_counter() - t0)
+    return _record_trace(state, result, "fill short days", trace_log.CODE, outcome, t0)
 
 
 def check_node(state: TripState) -> TripState:

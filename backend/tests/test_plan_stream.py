@@ -68,7 +68,7 @@ def test_plan_streams_each_graph_step_and_final_result(tmp_path, monkeypatch):
     assert "text/event-stream" in response.headers["content-type"]
     events = _events(response.text)
     step_names = [payload["name"] for name, payload in events if name == "step"]
-    assert step_names == ["intake", "retrieve", "fetch", "draft", "locate", "check"]
+    assert step_names == ["intake", "retrieve", "fetch", "draft", "fill_short_days", "locate", "check"]
     for name, payload in events[:-1]:
         assert name == "step"
         assert isinstance(payload["elapsed_seconds"], float)
@@ -80,10 +80,10 @@ def test_plan_streams_each_graph_step_and_final_result(tmp_path, monkeypatch):
     assert result["provider"] == "gemini"
     assert result["city_center"] == {"lat": 26.9124, "lon": 75.7873}
     assert result["cost_breakdown"] == {
-        "stops_inr": 10.0,
+        "stops_inr": 20.0,
         "transport_meals_inr": 250.0,
         "stay_inr": 0.0,
-        "estimate_inr": 260.0,
+        "estimate_inr": 270.0,
         "budget_inr": 1000.0,
         "complete": True,
     }
@@ -120,7 +120,7 @@ def test_plan_result_includes_a_safe_step_trace(tmp_path, monkeypatch):
     result = _events(response.text)[-1][1]
     trace = result["trace"]
     assert [entry["name"] for entry in trace] == [
-        "intake", "retrieval", "weather", "draft", "locate", "hard checks", "critic", "editor",
+        "intake", "retrieval", "weather", "draft", "fill short days", "locate", "hard checks", "critic", "editor",
     ]
     for entry in trace:
         assert entry["kind"] in {"tool", "model", "code"}

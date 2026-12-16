@@ -83,6 +83,9 @@ function headsUpItems(request = {}, result = null) {
   if (result?.multi_agent?.agent_status === "fallback") {
     items.push("Team review could not finish, so we used standard planning.");
   }
+  if (result?.short_days === true) {
+    items.push("Some days have fewer stops than your pace suggests because our guides have limited content here.");
+  }
   return [...new Set(items.filter(Boolean))];
 }
 

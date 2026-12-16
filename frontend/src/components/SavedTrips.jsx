@@ -19,6 +19,15 @@ function tripEstimate(trip) {
     : "Estimate unavailable";
 }
 
+function paceTarget(request = {}) {
+  return request.with_children ? 3 : request.style === "packed" ? 4 : 3;
+}
+
+function hasShortDays(request = {}, draft = null) {
+  const target = paceTarget(request);
+  return (draft?.days || []).some((day) => (day.stops || []).length < target);
+}
+
 function TripCard({ trip, onOpen, onDelete }) {
   return (
     <article className="rounded-card bg-surface p-4 shadow-1 sm:p-6">
@@ -79,6 +88,7 @@ export default function SavedTrips({ tripId, navigate }) {
     notice: trip.notice,
     weather_status: trip.weather_status,
     multi_agent: trip.multi_agent,
+    short_days: hasShortDays(trip.request, trip.draft),
   } : null;
 
   async function load() {

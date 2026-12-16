@@ -374,6 +374,7 @@ _STEP_MESSAGES = {
     "retrieve": "Guide passages retrieved.",
     "fetch": "Weather and cost estimates loaded.",
     "draft_itinerary": "Itinerary draft created.",
+    "fill_short_days": "Short days checked for unused guide places.",
     "locate": "Stop coordinates looked up.",
     "check": "Draft checks completed.",
     "revise": "Draft revision completed.",
@@ -478,6 +479,7 @@ def _planning_event_stream(
             current["draft"] = review_out["draft"]
             current["checks"] = review_out["checks"]
             current["trace"] = (current.get("trace") or []) + review_out["trace"]
+            current["short_days"] = review_out.get("short_days", current.get("short_days"))
             multi_result = review_out["review"]
             for message in review_out["events"]:
                 yield _event("step", {
@@ -509,6 +511,7 @@ def _planning_event_stream(
             ),
             "checks": current.get("checks", []),
             "revisions": current.get("revisions", 0),
+            "short_days": bool(current.get("short_days")),
             "unresolved": current.get("unresolved", []),
             "critic": current.get("critic_review"),
             "mode": "multi_agent" if multi_result else "workflow",
